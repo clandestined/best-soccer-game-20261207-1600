@@ -33,9 +33,17 @@ player shows stamina, and a power meter shows while you charge a shot.
 
 ## Play it
 
-Open `game/index.html` in desktop Chrome (or serve the folder: `python3 -m
-http.server` from `game/`). No build step, no network requests, no libraries —
-plain canvas JavaScript with WebAudio sounds synthesised at runtime.
+Serve the folder and open it in a desktop browser — opening the file directly
+does not work, because browsers block ES modules over `file://` (Edge included).
+From the repo root:
+
+```
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000/game/ in desktop Chrome. No build step, no
+network requests, no libraries — plain canvas JavaScript with WebAudio sounds
+synthesised at runtime.
 
 - `?demo=1` — watch the AI play both teams.
 - `?seed=N` — fix the match's random stream.

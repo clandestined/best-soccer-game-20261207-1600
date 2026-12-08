@@ -57,9 +57,11 @@ function steps(state, input, seconds) {
 }
 
 /**
- * The cover is the shot being lined up, not the release: the forward holds the
- * charge at the edge of the box, power meter and aim reticle visible, keeper
- * already set. The goal frame gives the payoff; this one sells the tension. */
+ * The cover is the duel, not the wind-up: the ball has just left the forward's
+ * foot toward the bottom corner and the keeper is already diving across to
+ * meet it. The goal frame gives the payoff; this one sells the duel. The big
+ * stamina labels stay off this frame, so the numbers never outshine the shot.
+ */
 function stageCover() {
   const state = createMatch(5, createRandom(5));
   const input = scriptedInput();
@@ -76,9 +78,14 @@ function stageCover() {
   input.setMove(1, 0);
   steps(state, input, 0.25);
   input.setShoot(true);
-  // Hold the charge and stop: the frame catches the aim being picked, power
-  // meter and reticle on screen, keeper visible. Never released here.
   steps(state, input, 0.4);
+  // Release toward the bottom corner (hold down while letting go), then catch
+  // the ball mid-flight with the keeper already diving across. Never released
+  // at the old charging pose: the duel reads better than the wind-up.
+  input.setMove(0, 1);
+  input.setShoot(false);
+  steps(state, input, 0.15);
+  state.hideStaminaLabels = true;
   return { state, screen: SCREEN_PLAY };
 }
 

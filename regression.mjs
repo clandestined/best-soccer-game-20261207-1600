@@ -190,15 +190,18 @@ function distToSeg(px, py, x1, y1, x2, y2) {
   check('pass frame: the pass arrives at the receiver', state.ball.owner === receiver, state.ball.owner ? `claimed by #${state.ball.owner.number} (${state.ball.owner.team === 0 ? 'HAR' : 'DOC'})` : 'never claimed');
 }
 
-// 5. Cover frame: caught while Z is still held — charging, the power meter has
-// a value, the aim reticle is set on the goal mouth, and the keeper is in goal.
+// 5. Cover frame: the duel, not the wind-up. The ball has just left the foot
+// toward the bottom corner, the keeper is already diving across to meet it,
+// and the big stamina labels are off this frame.
 {
   const { state } = stageShot('cover');
-  check('cover frame: shot is being charged', state.charging !== null && state.charging !== undefined, state.charging ? `#${state.charging.number}` : 'none');
-  check('cover frame: charge is on the meter', state.charge >= 0.3, `charge=${state.charge.toFixed(2)}`);
-  check('cover frame: aim reticle is set', state.aimY !== null && state.aimY !== undefined, `aimY=${state.aimY}`);
+  check('cover frame: ball is loose in flight', state.ball.owner === null, state.ball.owner ? `#${state.ball.owner.number} owns it` : 'loose');
+  check('cover frame: ball travels toward the goal', state.ball.vx > 200, `vx=${state.ball.vx.toFixed(0)}`);
+  check('cover frame: ball heads for the bottom corner', state.ball.vy > 0, `vy=${state.ball.vy.toFixed(0)}`);
   const keeper = state.teams[1].players[0];
+  check('cover frame: keeper is diving across', keeper.diving === true, keeper.diving ? 'diving' : 'set');
   check('cover frame: keeper is in the goal', Math.abs(keeper.x - (PITCH.x + PITCH.width)) < 120, `keeper@(${keeper.x.toFixed(0)},${keeper.y.toFixed(0)})`);
+  check('cover frame: stamina labels are hidden', state.hideStaminaLabels === true, state.hideStaminaLabels ? 'hidden' : 'shown');
 }
 
 // 5. Stamina marks lifecycle, through stepMatch only: the marks come from the
@@ -271,19 +274,23 @@ function distToSeg(px, py, x1, y1, x2, y2) {
   input.setPointer(mateB.x, mateB.y);
   stepMatch(state, input, STEP);
   check('input switch: hover B previews B', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateB, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  check('input switch: hover B has no click icon (preview agrees)', state.clickCandidate === null, state.clickCandidate ? `#${state.clickCandidate.number}` : 'null');
   // Move toward A: the preview follows the move, not the pointer.
   input.setMove(1, 0);
   stepMatch(state, input, STEP);
   check('input switch: moving previews A', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateA, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  check('input switch: moving shows the click candidate B', state.clickCandidate === mateB, state.clickCandidate ? `#${state.clickCandidate.number}` : 'null');
   // Release the move: the preview STAYS on A. The pointer has not moved since
   // the keyboard was used, so a stale hover never pulls it back to B.
   input.setMove(0, 0);
   stepMatch(state, input, STEP);
   check('input switch: released move still previews A, not stale B', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateA, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  check('input switch: released move still shows the click candidate B', state.clickCandidate === mateB, state.clickCandidate ? `#${state.clickCandidate.number}` : 'null');
   // A new pointer movement hands the preview back to the pointer.
   input.setPointer(mateB.x + 10, mateB.y + 10);
   stepMatch(state, input, STEP);
   check('input switch: new pointer movement previews B again', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateB, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  check('input switch: new pointer movement clears the click icon', state.clickCandidate === null, state.clickCandidate ? `#${state.clickCandidate.number}` : 'null');
   // Press X: the pass goes per facing (to A), not to the hovered B.
   input.press(ACTION_PASS);
   stepMatch(state, input, STEP);

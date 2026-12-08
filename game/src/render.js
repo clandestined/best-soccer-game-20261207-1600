@@ -218,7 +218,27 @@ export function createRenderer(canvas, random) {
     }
   }
 
-  function drawPlayer(p, team, controlled, showStamina, chargeFrac) {
+  /** A small mouse icon above the click candidate: what a click would select,
+   * when it differs from the preview target. White on dark, so it reads as a
+   * UI hint and not a game piece. */
+  function drawMouseIcon(p) {
+    const x = p.x - 7;
+    const y = p.y - 48;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    ctx.fillRect(x - 2, y - 2, 18, 24);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(x, y, 14, 20, 7);
+    ctx.fill();
+    ctx.strokeStyle = '#1a1a1a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(p.x, y + 2);
+    ctx.lineTo(p.x, y + 9);
+    ctx.stroke();
+  }
+
+  function drawPlayer(p, team, controlled, showStamina, chargeFrac, hideLabels) {
     // Shadow.
     ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
     ctx.beginPath();
@@ -282,10 +302,13 @@ export function createRenderer(canvas, random) {
       ctx.font = 'bold 26px system-ui, sans-serif';
       ctx.textAlign = 'center';
       const w = ctx.measureText(label).width;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
-      ctx.fillRect(p.x - w / 2 - 8, p.y - 56, w + 16, 32);
-      ctx.fillStyle = frac < 0.3 ? PALETTE.staminaLow : PALETTE.stamina;
-      ctx.fillText(label, p.x, p.y - 30);
+      // The cover hides the numbers (arcs only): the duel, not the labels.
+      if (!hideLabels) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+        ctx.fillRect(p.x - w / 2 - 8, p.y - 56, w + 16, 32);
+        ctx.fillStyle = frac < 0.3 ? PALETTE.staminaLow : PALETTE.stamina;
+        ctx.fillText(label, p.x, p.y - 30);
+      }
     }
     // Shot power above the charging player: the meter lives with the shooter,
     // not at the bottom where it crowds the control hints on a short viewport.
@@ -490,7 +513,8 @@ export function createRenderer(canvas, random) {
         const isControlled = p === state.controlled && screen === PHASE_PLAY;
         const isMarked = state.staminaMarks ? state.staminaMarks.includes(p) : false;
         const chargeFrac = p === state.charging ? state.charge : null;
-        drawPlayer(p, state.teams[p.team], isControlled, isControlled || isMarked, chargeFrac);
+        drawPlayer(p, state.teams[p.team], isControlled, isControlled || isMarked, chargeFrac, state.hideStaminaLabels);
+        if (p === state.clickCandidate && screen === PHASE_PLAY) drawMouseIcon(p);
       }
       drawBall(state.ball);
       for (const c of state.confetti) {

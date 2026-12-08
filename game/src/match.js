@@ -56,6 +56,13 @@ export function createMatch(seed, random, length = MATCH_LENGTH) {
      * used: a stale hover never pulls it back after the keyboard was used. */
     lastInputDevice: null,
     lastPointer: null,
+    /** Hide the stamina % pills (arcs still draw): the cover shows the duel,
+     * not the labels, so the big numbers never dominate the hero frame. */
+    hideStaminaLabels: false,
+    /** The click candidate: what a click would select, when it differs from
+     * the preview target. The renderer marks it with a small mouse icon, so
+     * the player sees both receivers instead of one. */
+    clickCandidate: null,
     /** The crowd's excitement, 0 calm to 1 erupting; the render reads it. */
     crowd: 0,
     /** Confetti pieces thrown on a goal: {x, y, vx, vy, colour, life}. */
@@ -120,6 +127,7 @@ export function placeKickoff(state, teamIndex) {
   state.charging = null;
   state.aimY = null;
   state.staminaMarks = null;
+  state.clickCandidate = null;
   state.kickoffTeam = teamIndex;
   // A second of grace: the other forward starts a sprint away, so without this
   // the kickoff carrier is tackled before the human can touch a key.
@@ -464,6 +472,18 @@ function driveControlled(state, input, dt) {
     // Show both ends of that pass: the carrier and the teammate it would reach.
     const target = pickPassTarget(state, p, previewAim);
     state.staminaMarks = target ? [p, target] : null;
+    // The click candidate: what a click would select, from the pointer. When
+    // it differs from the preview target, the renderer marks it with a small
+    // mouse icon, so the player sees both receivers instead of one.
+    let clickCandidate = null;
+    if (ptr) {
+      const clickAim = pointerAim(input, p, ptr);
+      if (clickAim) {
+        const candidate = pickPassTarget(state, p, clickAim);
+        if (candidate && candidate !== target) clickCandidate = candidate;
+      }
+    }
+    state.clickCandidate = clickCandidate;
     // One action per step: a pass that lands ends the step, so releasing the
     // shot on the same step as a pass cannot also loose a shot.
     let passed = false;
@@ -613,11 +633,13 @@ export function stepMatch(state, input, dt = STEP) {
   claimBall(state);
   // Keep both ends of a pass visible while the ball travels to its receiver;
   // clear the marks once the opponent owns the ball, so they never point at
-  // a dead pass.
+  // a dead pass. The click candidate clears with them: it only matters while
+  // the carrier is choosing.
   if (!ball.owner && ball.passTarget && ball.lastTouch) {
     state.staminaMarks = [ball.lastTouch, ball.passTarget];
   } else if (ball.owner && ball.owner.team !== state.humanTeam) {
     state.staminaMarks = null;
+    state.clickCandidate = null;
   }
   tackleCheck(state, dt);
   // A goal only counts on a released ball: the dribbled ball is clamped inside
