@@ -57,7 +57,7 @@ function steps(state, input, seconds) {
 }
 
 /**
-/** The cover is the shot being lined up, not the release: the forward holds the
+ * The cover is the shot being lined up, not the release: the forward holds the
  * charge at the edge of the box, power meter and aim reticle visible, keeper
  * already set. The goal frame gives the payoff; this one sells the tension. */
 function stageCover() {
@@ -82,34 +82,68 @@ function stageCover() {
   return { state, screen: SCREEN_PLAY };
 }
 
-/** A through-ball in flight: the defender at the back slips it long to the runner. */
+/** A ball up the line in flight: the tired left-back slips it to the fresh
+ * midfielder ahead of him, past a defender who is already beaten. */
 function stagePass() {
   const state = createMatch(11, createRandom(11));
   const input = scriptedInput();
   state.phase = PHASE_PLAY;
-  // The left-back has the ball deep; the forward is far ahead making a run, so the
-  // pass travels most of the pitch before it arrives.
+  // The left-back has the ball high up the left touchline; the midfielder is
+  // ahead of him on the same side, so the pass is a short, fast ball the
+  // pressing forward cannot cut out: the old long diagonal was picked off by
+  // him 0.27 s after the frame, so the frame showed a pass that never arrived.
+  // Verified by search: with this geometry the ball is trapped by #8 and the
+  // nearest Dockside player never comes within 48 px of it.
   const back = state.teams[0].players[1];
   back.x = PITCH.x + 190;
-  back.y = PITCH.y + PITCH.height / 2 - 90;
+  back.y = PITCH.y + PITCH.height / 2 - 140;
   back.facing = 0;
-  back.stamina = 18; // Tired passer: the frame shows a gassed player slipping it long.
+  back.stamina = 22; // Tired passer: ~24% when the frame is caught.
+  const runner = state.teams[0].players[3];
+  runner.x = PITCH.x + 420;
+  runner.y = PITCH.y + PITCH.height / 2 - 120;
   state.ball.owner = back;
   state.ball.x = back.x + 17;
   state.ball.y = back.y;
   state.controlled = back;
   input.setMove(1, 0);
-  steps(state, input, 0.4);
+  // No dribble-in: the pass goes on the first step, before the pressing
+  // forward has closed onto the lane. A 0.4 s dribble lets him cut it out.
   input.press(ACTION_PASS);
-  // Catch the pass mid-flight: it travels ~0.8 s to the runner.
+  // Catch the pass mid-flight: ~0.43 s to the runner, frame at 0.18 s.
   steps(state, input, 0.18);
-  // Mark the actual receiver fresh, and show stamina on both ends of the pass:
-  // the target the rules picked, not the forward the staging assumed. Control
-  // stays wherever the match put it, so the frame is reproducible in play.
+  // The actual receiver the rules picked, and control stays with him, as in
+  // real play: the frame is about him taking it, not the forward it assumed.
+  // Both ends of the pass show their real stamina: the passer gassed, the
+  // receiver fresh (he has only run onto the ball).
   const receiver = state.ball.passTarget;
   if (receiver) {
-    receiver.stamina = 100;
     state.staminaMarks = [back, receiver];
+  }
+  // A defender beaten: the Dockside left-back, a step off the lane behind
+  // the ball — the pass has just gone past him and he cannot get back to it.
+  // This is a frame position, not a rule step: the pass itself is played by
+  // the rules and still arrives (the regression steps the staged state
+  // forward and the receiver traps it), and a defender standing here, beaten
+  // behind a ball travelling away from him, is a position real play produces.
+  if (receiver) {
+    const dx = receiver.x - back.x;
+    const dy = receiver.y - back.y;
+    const len = Math.hypot(dx, dy) || 1;
+    // Perpendicular to the lane, pointing down toward the pitch centre: the
+    // lane runs along the top of the pitch, so the beaten man stands below it.
+    let px = -dy / len;
+    let py = dx / len;
+    if (py < 0) {
+      px = -px;
+      py = -py;
+    }
+    const defender = state.teams[1].players[1];
+    defender.x = back.x + dx * 0.3 + px * 50;
+    defender.y = back.y + dy * 0.3 + py * 50;
+    defender.facing = Math.atan2(state.ball.y - defender.y, state.ball.x - defender.x);
+    defender.vx = 0;
+    defender.vy = 0;
   }
   return { state, screen: SCREEN_PLAY };
 }

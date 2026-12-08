@@ -135,28 +135,29 @@ export function createRenderer(canvas, random) {
   }
 
   function drawShipHull() {
-    // A second harbour marker: a ship's hull in the top-left, behind the
-    // stands, so the docks read at thumbnail width even where the crane is
-    // out of frame. Same pale steel as the crane. Drawn before the crowd.
-    const body = '#cfe0ea';
+    // A second harbour marker: a ship's hull in the top band, above the crowd
+    // rows, so a strip of dark sky separates it from the stands. Dark steel,
+    // not the crane's pale tone, so it reads against the pale crowd dots.
+    // Tested at 320 px wide: the hull and funnel still read as a ship.
+    const body = '#33505f';
     ctx.fillStyle = body;
     ctx.strokeStyle = body;
-    // Hull: a long low shape with a raked bow, sitting on the horizon line.
+    // Hull: a long low shape with a raked bow, sitting in the top band.
     ctx.beginPath();
-    ctx.moveTo(96, 44);
-    ctx.lineTo(360, 44);
-    ctx.lineTo(336, 66);
-    ctx.lineTo(120, 66);
+    ctx.moveTo(96, 20);
+    ctx.lineTo(360, 20);
+    ctx.lineTo(336, 34);
+    ctx.lineTo(120, 34);
     ctx.closePath();
     ctx.fill();
     // Funnel and mast.
-    ctx.fillRect(180, 22, 22, 22);
-    ctx.fillRect(280, 14, 6, 30);
-    // A row of portholes, so it reads as a ship and not a bar.
-    ctx.fillStyle = '#12291c';
+    ctx.fillRect(180, 8, 22, 12);
+    ctx.fillRect(280, 4, 6, 16);
+    // A row of portholes, pale on the dark hull, so it reads as a ship.
+    ctx.fillStyle = '#cfe0ea';
     for (let x = 132; x <= 312; x += 30) {
       ctx.beginPath();
-      ctx.arc(x, 55, 4, 0, Math.PI * 2);
+      ctx.arc(x, 27, 3, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -211,7 +212,7 @@ export function createRenderer(canvas, random) {
     }
   }
 
-  function drawPlayer(p, team, controlled, showStamina) {
+  function drawPlayer(p, team, controlled, showStamina, chargeFrac) {
     // Shadow.
     ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
     ctx.beginPath();
@@ -261,6 +262,17 @@ export function createRenderer(canvas, random) {
       ctx.beginPath();
       ctx.arc(p.x, p.y, 23, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
       ctx.stroke();
+    }
+    // Shot power above the charging player: the meter lives with the shooter,
+    // not at the bottom where it crowds the control hints on a short viewport.
+    if (chargeFrac != null) {
+      const w = 48;
+      const x = p.x - w / 2;
+      const y = p.y - 58;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fillRect(x - 2, y - 2, w + 4, 12);
+      ctx.fillStyle = PALETTE.power;
+      ctx.fillRect(x, y, w * chargeFrac, 8);
     }
   }
 
@@ -352,18 +364,8 @@ export function createRenderer(canvas, random) {
       ctx.fillText(`You: #${p.number} ${state.teams[p.team].name}   ·   Stamina ${stamina}%`, 16, VIEW.height - 16);
       ctx.fillText('WASD move · Shift sprint · X pass · hold Z shoot, ↑↓ aim · Space / Q switch · P pause', 16, VIEW.height - 34);
       if (state.charging) {
-        const w = 220;
-        const x = (VIEW.width - w) / 2;
-        const y = VIEW.height - 44;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-        ctx.fillRect(x - 4, y - 4, w + 8, 16);
-        ctx.fillStyle = PALETTE.power;
-        ctx.fillRect(x, y, w * state.charge, 8);
-        ctx.fillStyle = PALETTE.text;
-        ctx.font = 'bold 12px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('SHOT POWER', x + w / 2, y - 8);
         // Aim target at the goal mouth: where this shot is headed right now.
+        // The power bar itself lives above the shooter (drawPlayer), not here.
         if (state.aimY != null) {
           const goal = attackedGoal(state.charging.team);
           ctx.strokeStyle = PALETTE.power;
@@ -462,7 +464,8 @@ export function createRenderer(canvas, random) {
       for (const p of all) {
         const isControlled = p === state.controlled && screen === PHASE_PLAY;
         const isMarked = state.staminaMarks ? state.staminaMarks.includes(p) : false;
-        drawPlayer(p, state.teams[p.team], isControlled, isControlled || isMarked);
+        const chargeFrac = p === state.charging ? state.charge : null;
+        drawPlayer(p, state.teams[p.team], isControlled, isControlled || isMarked, chargeFrac);
       }
       drawBall(state.ball);
       for (const c of state.confetti) {

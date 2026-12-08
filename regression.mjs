@@ -1,12 +1,14 @@
 // Deterministic regression for the T3 round-3 + round-4 fixes: defender pressure
-// at the goal line, neutral shot direction, click-pass coordinates, and the
-// pass-frame receiver. Node 22, stdlib only, exit 1 on failure.
+// at the goal line, neutral shot direction, click-pass coordinates, the
+// pass-frame receiver, and the cover caught mid-charge. Node 22, stdlib only,
+// exit 1 on failure.
 // Run: node regression.mjs (needs the root package.json {"type": "module"}).
 
 import { GOAL, MATCH_LENGTH, PITCH, STEP } from './game/src/config.js';
 import { ACTION_CLICK_PASS, ACTION_PASS } from './game/src/input.js';
 import { createMatch, PHASE_FULLTIME, PHASE_PLAY, stepMatch } from './game/src/match.js';
 import { createRandom } from './game/src/random.js';
+import { stageShot } from './game/src/shots.js';
 
 function makeInput() {
   let move = { x: 0, y: 0 };
@@ -107,56 +109,92 @@ for (let seed = 1; seed <= 6; seed += 1) {
 // 3. Click-pass coordinates on a stretched viewport (1280x633, not 16:9).
 // A click on a teammate's CSS position must pass to that teammate: the x and y
 // scales are separate, so the middle of a 633px-tall viewport reads as the
-// pitch centre (y=360), not y=316.5.
-{
+// pitch centre (y=360), not y=316.5. Both teammates are clicked, on fresh
+// states: the geometry is deliberately asymmetric (A almost level with the
+// holder, B well below him), so one shared scale would send the B click to A
+// instead — verified: with a single scale the B click targets #8, not #3.
+function clickPassTarget(mate) {
   const state = createMatch(4, createRandom(4));
   const input = makeInput();
   state.phase = PHASE_PLAY;
   const holder = state.teams[0].players[4];
-  holder.x = PITCH.x + PITCH.width / 2;
+  holder.x = 400;
   holder.y = centreY;
   holder.facing = 0;
   state.ball.owner = holder;
   state.ball.x = holder.x + 17;
   state.ball.y = holder.y;
   state.controlled = holder;
-  // Two teammates: A up-right, B down-right. Click on A.
   const mateA = state.teams[0].players[3];
-  mateA.x = holder.x + 200;
-  mateA.y = centreY - 160;
+  mateA.x = 760;
+  mateA.y = centreY + 20;
   const mateB = state.teams[0].players[2];
-  mateB.x = holder.x + 200;
-  mateB.y = centreY + 160;
+  mateB.x = 760;
+  mateB.y = centreY + 140;
   // Viewport 1280x633: CSS = logical * (1280/1280, 633/720).
-  input.clickPointer = () => ({ x: mateA.x, y: mateA.y * (633 / 720) });
+  const target = mate === 'A' ? mateA : mateB;
+  input.clickPointer = () => ({ x: target.x, y: target.y * (633 / 720) });
   input.pointerScale = () => ({ x: 1280 / 1280, y: 720 / 633 });
   input.press(ACTION_CLICK_PASS);
   stepMatch(state, input, STEP);
-  check('click-pass: targets the clicked teammate', state.ball.passTarget === mateA, `target=${state.ball.passTarget ? `#${state.ball.passTarget.number}` : 'none'} want=#${mateA.number}`);
+  return { got: state.ball.passTarget, want: target };
+}
+{
+  const a = clickPassTarget('A');
+  check('click-pass: click on A passes to A', a.got === a.want, `target=${a.got ? `#${a.got.number}` : 'none'} want=#${a.want.number}`);
+  const b = clickPassTarget('B');
+  check('click-pass: click on B passes to B', b.got === b.want, `target=${b.got ? `#${b.got.number}` : 'none'} want=#${b.want.number}`);
 }
 
-// 4. Pass-frame receiver: the staged through-ball's actual target is a Harbour
-// teammate, the player the frame marks fresh (not the forward it assumed).
+/** Distance from a point to a segment, and where along it the closest point is. */
+function distToSeg(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  let t = len2 ? ((px - x1) * dx + (py - y1) * dy) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return { d: Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)), t };
+}
+
+// 4. Pass-frame receiver: the staged pass is a real played pass whose actual
+// target is #8, the player the frame marks fresh — not the forward the staging
+// assumed. Control stays with the receiver, both ends show their real stamina
+// (passer gassed, receiver fresh), a defender stands beaten off the lane
+// behind the ball, and stepping the frame forward the receiver traps it: the
+// pass arrives, it is not picked off after the shutter.
 {
-  const state = createMatch(11, createRandom(11));
-  const input = makeInput();
-  state.phase = PHASE_PLAY;
-  const back = state.teams[0].players[1];
-  back.x = PITCH.x + 190;
-  back.y = PITCH.y + PITCH.height / 2 - 90;
-  back.facing = 0;
-  back.stamina = 18;
-  state.ball.owner = back;
-  state.ball.x = back.x + 17;
-  state.ball.y = back.y;
-  state.controlled = back;
-  input.setMove(1, 0);
-  steps(state, input, 0.4);
-  input.press(ACTION_PASS);
-  steps(state, input, 0.18);
+  const { state } = stageShot('pass');
+  const passer = state.teams[0].players[1];
   const receiver = state.ball.passTarget;
   check('pass frame: pass has a target', receiver !== null && receiver !== undefined, receiver ? `#${receiver.number}` : 'none');
-  check('pass frame: target is a Harbour teammate', receiver !== null && receiver !== undefined && receiver.team === 0, receiver ? `team ${receiver.team}` : 'none');
+  check('pass frame: target is #8, a Harbour teammate', receiver !== null && receiver !== undefined && receiver.number === 8 && receiver.team === 0, receiver ? `#${receiver.number} team ${receiver.team}` : 'none');
+  check('pass frame: control stays with the receiver', state.controlled === receiver, state.controlled ? `#${state.controlled.number}` : 'none');
+  check('pass frame: passer is gassed', passer.stamina < 30, `${passer.stamina.toFixed(1)}%`);
+  check('pass frame: receiver is fresh', receiver !== null && receiver !== undefined && receiver.stamina >= 90, receiver ? `${receiver.stamina.toFixed(1)}%` : 'none');
+  check('pass frame: ball is loose mid-flight', state.ball.owner === null, state.ball.owner ? `#${state.ball.owner.number} owns it` : 'loose');
+  check('pass frame: both ends are marked for stamina arcs', Array.isArray(state.staminaMarks) && state.staminaMarks.includes(passer) && state.staminaMarks.includes(receiver), (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  const defender = state.teams[1].players[1];
+  const lane = distToSeg(defender.x, defender.y, passer.x, passer.y, receiver.x, receiver.y);
+  const ballT = distToSeg(state.ball.x, state.ball.y, passer.x, passer.y, receiver.x, receiver.y);
+  check('pass frame: a defender stands beaten off the lane', lane.d >= 30 && lane.d <= 70 && lane.t < ballT.t, `#${defender.number} ${lane.d.toFixed(0)}px off lane at t=${lane.t.toFixed(2)}, ball t=${ballT.t.toFixed(2)}`);
+  const fwd = makeInput();
+  let guard = 0;
+  while (state.ball.owner === null && guard < 150) {
+    stepMatch(state, fwd, STEP);
+    guard += 1;
+  }
+  check('pass frame: the pass arrives at the receiver', state.ball.owner === receiver, state.ball.owner ? `claimed by #${state.ball.owner.number} (${state.ball.owner.team === 0 ? 'HAR' : 'DOC'})` : 'never claimed');
+}
+
+// 5. Cover frame: caught while Z is still held — charging, the power meter has
+// a value, the aim reticle is set on the goal mouth, and the keeper is in goal.
+{
+  const { state } = stageShot('cover');
+  check('cover frame: shot is being charged', state.charging !== null && state.charging !== undefined, state.charging ? `#${state.charging.number}` : 'none');
+  check('cover frame: charge is on the meter', state.charge >= 0.3, `charge=${state.charge.toFixed(2)}`);
+  check('cover frame: aim reticle is set', state.aimY !== null && state.aimY !== undefined, `aimY=${state.aimY}`);
+  const keeper = state.teams[1].players[0];
+  check('cover frame: keeper is in the goal', Math.abs(keeper.x - (PITCH.x + PITCH.width)) < 120, `keeper@(${keeper.x.toFixed(0)},${keeper.y.toFixed(0)})`);
 }
 
 if (failures > 0) {

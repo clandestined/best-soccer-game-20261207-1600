@@ -402,32 +402,35 @@ function driveControlled(state, input, dt) {
   }
   const ball = state.ball;
   if (ball.owner === p) {
+    // The pass the carrier would make right now, from the input: a click aims
+    // at the click, a keyboard pass aims where the player moves or faces.
+    // Computed every frame, not just on the pass, so the stamina of both ends
+    // shows while the carrier picks a direction, and the same aim looses it.
+    let aim = { x: Math.cos(p.facing), y: Math.sin(p.facing) };
+    if (actions & ACTION_CLICK_PASS) {
+      const ptr = input.clickPointer();
+      if (ptr) {
+        // Mouse click passes toward the click: convert CSS pixels to logical
+        // ones, with a separate scale per axis (a stretched viewport scales
+        // height differently from width).
+        const scale = input.pointerScale ? input.pointerScale() : { x: 1, y: 1 };
+        const lx = ptr.x * scale.x;
+        const ly = ptr.y * scale.y;
+        const dx = lx - p.x;
+        const dy = ly - p.y;
+        const len = Math.hypot(dx, dy);
+        if (len > 30) aim = { x: dx / len, y: dy / len };
+      }
+    } else if (move.x !== 0 || move.y !== 0) {
+      aim = move;
+    }
+    // Show both ends of that pass: the carrier and the teammate it would reach.
+    const target = pickPassTarget(state, p, aim);
+    state.staminaMarks = target ? [p, target] : null;
     // One action per step: a pass that lands ends the step, so releasing the
     // shot on the same step as a pass cannot also loose a shot.
     let passed = false;
     if (actions & (ACTION_PASS | ACTION_CLICK_PASS)) {
-      // A click passes toward the click; a keyboard pass aims where the player
-      // moves or faces. A mere pointer move never steers a pass: the click's
-      // coordinates were stored at pointerdown and travel with the click
-      // action itself, so X never reuses a stale cursor position.
-      let aim = { x: Math.cos(p.facing), y: Math.sin(p.facing) };
-      if (actions & ACTION_CLICK_PASS) {
-        const ptr = input.clickPointer();
-        if (ptr) {
-          // Mouse click passes toward the click: convert CSS pixels to logical
-          // ones, with a separate scale per axis (a stretched viewport scales
-          // height differently from width).
-          const scale = input.pointerScale ? input.pointerScale() : { x: 1, y: 1 };
-          const lx = ptr.x * scale.x;
-          const ly = ptr.y * scale.y;
-          const dx = lx - p.x;
-          const dy = ly - p.y;
-          const len = Math.hypot(dx, dy);
-          if (len > 30) aim = { x: dx / len, y: dy / len };
-        }
-      } else if (move.x !== 0 || move.y !== 0) {
-        aim = move;
-      }
       if (passBall(state, p, aim)) {
         state.audioPass();
         passed = true;
@@ -571,6 +574,14 @@ export function stepMatch(state, input, dt = STEP) {
   }
   stepBall(ball, dt);
   claimBall(state);
+  // Keep both ends of a pass visible while the ball travels to its receiver;
+  // clear the marks once the opponent owns the ball, so they never point at
+  // a dead pass.
+  if (!ball.owner && ball.passTarget && ball.lastTouch) {
+    state.staminaMarks = [ball.lastTouch, ball.passTarget];
+  } else if (ball.owner && ball.owner.team !== state.humanTeam) {
+    state.staminaMarks = null;
+  }
   tackleCheck(state, dt);
   // A goal only counts on a released ball: the dribbled ball is clamped inside
   // the field above, so walking it to the line can never score.
