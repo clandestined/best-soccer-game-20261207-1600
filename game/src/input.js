@@ -1,0 +1,133 @@
+// Keyboard and pointer input. Held keys give a movement vector each frame; one-shot
+// presses (start, pause, switch player, pass, shoot) are queued as bit flags and taken
+// once by the loop, so a press between two frames is never lost or counted twice.
+// Shooting is a hold-and-release: the loop reads how long the key has been held.
+
+import { VIEW } from './config.js';
+
+export const ACTION_CONFIRM = 1;
+export const ACTION_PAUSE = 2;
+export const ACTION_SWITCH = 4;
+export const ACTION_PASS = 8;
+export const ACTION_SHOOT = 16;
+
+const UP = new Set(['ArrowUp', 'KeyW']);
+const DOWN = new Set(['ArrowDown', 'KeyS']);
+const LEFT = new Set(['ArrowLeft', 'KeyA']);
+const RIGHT = new Set(['ArrowRight', 'KeyD']);
+const CONFIRM = new Set(['Space', 'Enter']);
+const PAUSE = new Set(['KeyP', 'Escape']);
+const SWITCH = new Set(['KeyQ', 'Tab']);
+const PASS = new Set(['KeyX', 'KeyJ']);
+const SHOOT = new Set(['KeyZ', 'KeyK']);
+const SPRINT = new Set(['ShiftLeft', 'ShiftRight', 'KeyL']);
+
+export function createInput(canvas) {
+  const keys = new Set();
+  let actions = 0;
+  let shootHeld = false;
+  /** Where the pointer last was, in canvas CSS pixels (converted by the caller). */
+  let pointer = null;
+  let pointerDown = false;
+
+  function keyDown(event) {
+    if (
+      UP.has(event.code) || DOWN.has(event.code) || LEFT.has(event.code) || RIGHT.has(event.code)
+      || CONFIRM.has(event.code) || PAUSE.has(event.code) || SWITCH.has(event.code)
+      || PASS.has(event.code) || SHOOT.has(event.code) || SPRINT.has(event.code)
+    ) {
+      event.preventDefault();
+    }
+    if (event.repeat) return;
+    keys.add(event.code);
+    if (CONFIRM.has(event.code)) actions |= ACTION_CONFIRM;
+    else if (PAUSE.has(event.code)) actions |= ACTION_PAUSE;
+    else if (SWITCH.has(event.code)) actions |= ACTION_SWITCH;
+    else if (PASS.has(event.code)) actions |= ACTION_PASS;
+    else if (SHOOT.has(event.code)) {
+      actions |= ACTION_SHOOT;
+      shootHeld = true;
+    }
+  }
+
+  function keyUp(event) {
+    keys.delete(event.code);
+    if (SHOOT.has(event.code)) shootHeld = false;
+  }
+
+  function pointerMove(event) {
+    const rect = canvas.getBoundingClientRect();
+    pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  function pointerDownEvent(event) {
+    pointerMove(event);
+    pointerDown = true;
+    actions |= ACTION_PASS;
+  }
+
+  window.addEventListener('keydown', keyDown);
+  window.addEventListener('keyup', keyUp);
+  window.addEventListener('blur', () => {
+    keys.clear();
+    shootHeld = false;
+  });
+  canvas.addEventListener('pointermove', pointerMove);
+  canvas.addEventListener('pointerdown', pointerDownEvent);
+  canvas.addEventListener('pointerup', () => {
+    pointerDown = false;
+  });
+
+  const has = (set) => {
+    for (const code of set) if (keys.has(code)) return true;
+    return false;
+  };
+
+  return {
+    /** Normalised movement vector from WASD / arrows, {x, y} in -1..1. */
+    moveVector() {
+      const x = (has(RIGHT) ? 1 : 0) - (has(LEFT) ? 1 : 0);
+      const y = (has(DOWN) ? 1 : 0) - (has(UP) ? 1 : 0);
+      if (x === 0 && y === 0) return { x: 0, y: 0 };
+      const len = Math.hypot(x, y);
+      return { x: x / len, y: y / len };
+    },
+    sprinting() {
+      return has(SPRINT);
+    },
+    shootHeld() {
+      return shootHeld;
+    },
+    /** The pointer's last position in CSS pixels, or null before it ever moved. */
+    pointer() {
+      return pointer;
+    },
+    /** Logical pixels per CSS pixel, for turning a click into a pitch position. */
+    pointerScale() {
+      const rect = canvas.getBoundingClientRect();
+      return rect.width > 0 ? VIEW.width / rect.width : 1;
+    },
+    pointerDown() {
+      return pointerDown;
+    },
+    /** The one-shot presses since the last call, as ACTION_* flags. */
+    takeActions() {
+      const taken = actions;
+      actions = 0;
+      return taken;
+    },
+    /** For scripted scenes and tests: press an action without a real key. */
+    press(flag) {
+      actions |= flag;
+    },
+    /** For scripted scenes: hold or release the shoot key. */
+    setShootHeld(value) {
+      shootHeld = value;
+    },
+    /** For scripted scenes: fake a movement key set. */
+    setKeys(codes) {
+      keys.clear();
+      for (const code of codes) keys.add(code);
+    },
+  };
+}
