@@ -15,18 +15,22 @@ function makeInput() {
   let actions = 0;
   let shoot = false;
   let sprint = false;
+  let pointer = null;
+  let click = null;
   return {
     moveVector() { return move; },
     sprinting() { return sprint; },
     shootHeld() { return shoot; },
     takeActions() { const t = actions; actions = 0; return t; },
-    pointer() { return null; },
-    clickPointer() { return null; },
+    pointer() { return pointer; },
+    clickPointer() { return click; },
     pointerScale() { return { x: 1, y: 1 }; },
     setMove(x, y) { move = { x, y }; },
     press(flag) { actions |= flag; },
     setShoot(v) { shoot = v; },
     setSprint(v) { sprint = v; },
+    setPointer(x, y) { pointer = { x, y }; },
+    setClick(x, y) { click = { x, y }; },
   };
 }
 
@@ -240,6 +244,69 @@ function distToSeg(px, py, x1, y1, x2, y2) {
   state.ball.passTarget = null;
   stepMatch(state, input, STEP);
   check('marks: cleared once the opponent owns the ball', state.staminaMarks === null, state.staminaMarks ? (state.staminaMarks || []).map((p) => `#${p.number}`).join(',') : 'null');
+}
+
+// 6. Mouse-to-keyboard transition, in the SAME state: hover B, move toward A,
+// release the move, X passes per facing (not to the hovered B); on a reset,
+// a click to B passes to B. X never follows the pointer.
+{
+  const state = createMatch(9, createRandom(9));
+  const input = makeInput();
+  state.phase = PHASE_PLAY;
+  const holder = state.teams[0].players[4];
+  holder.x = 400;
+  holder.y = centreY;
+  holder.facing = 0;
+  state.ball.owner = holder;
+  state.ball.x = holder.x + 17;
+  state.ball.y = holder.y;
+  state.controlled = holder;
+  const mateA = state.teams[0].players[3];
+  mateA.x = 700;
+  mateA.y = centreY + 20;
+  const mateB = state.teams[0].players[2];
+  mateB.x = 700;
+  mateB.y = centreY + 140;
+  // Hover B: the preview follows the pointer.
+  input.setPointer(mateB.x, mateB.y);
+  stepMatch(state, input, STEP);
+  check('input switch: hover B previews B', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateB, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  // Move toward A: the preview follows the move, not the pointer.
+  input.setMove(1, 0);
+  stepMatch(state, input, STEP);
+  check('input switch: moving previews A', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateA, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  // Release the move: the preview returns to the hover.
+  input.setMove(0, 0);
+  stepMatch(state, input, STEP);
+  check('input switch: released move previews B again', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateB, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  // Press X: the pass goes per facing (to A), not to the hovered B.
+  input.press(ACTION_PASS);
+  stepMatch(state, input, STEP);
+  check('input switch: X passes per facing to A, not hovered B', state.ball.passTarget === mateA, `target=${state.ball.passTarget ? `#${state.ball.passTarget.number}` : 'none'} want=#${mateA.number}`);
+}
+{
+  // On a reset, a click to B passes to B.
+  const state = createMatch(10, createRandom(10));
+  const input = makeInput();
+  state.phase = PHASE_PLAY;
+  const holder = state.teams[0].players[4];
+  holder.x = 400;
+  holder.y = centreY;
+  holder.facing = 0;
+  state.ball.owner = holder;
+  state.ball.x = holder.x + 17;
+  state.ball.y = holder.y;
+  state.controlled = holder;
+  const mateA = state.teams[0].players[3];
+  mateA.x = 700;
+  mateA.y = centreY + 20;
+  const mateB = state.teams[0].players[2];
+  mateB.x = 700;
+  mateB.y = centreY + 140;
+  input.setClick(mateB.x, mateB.y);
+  input.press(ACTION_CLICK_PASS);
+  stepMatch(state, input, STEP);
+  check('input switch: click to B passes to B', state.ball.passTarget === mateB, `target=${state.ball.passTarget ? `#${state.ball.passTarget.number}` : 'none'} want=#${mateB.number}`);
 }
 
 if (failures > 0) {

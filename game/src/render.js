@@ -136,10 +136,13 @@ export function createRenderer(canvas, random) {
 
   function drawShipHull() {
     // A second harbour marker: a ship's hull in the top band, above the crowd
-    // rows, so a strip of dark sky separates it from the stands. Dark steel,
-    // not the crane's pale tone, so it reads against the pale crowd dots.
-    // One big silhouette, bow + bridge, so it still reads at 320 px wide.
+    // rows, so a strip of dark sky separates it from the stands. One big
+    // silhouette, bow + bridge, so it still reads at 320 px wide. It sits on
+    // a continuous bright sky field, so the dark steel reads against pale sky
+    // instead of blending into the crowd band behind the scoreboard.
     const body = '#33505f';
+    ctx.fillStyle = '#b8d4e8';
+    ctx.fillRect(60, 0, 410, 40);
     ctx.fillStyle = body;
     ctx.strokeStyle = body;
     // Hull: a long low shape with a raked bow, sitting in the top band.
@@ -258,7 +261,9 @@ export function createRenderer(canvas, random) {
     ctx.stroke();
     // Stamina arc: under the controlled player, and under any player the
     // match marks (passer and receiver). A dark base track under the fill, so
-    // how much is left reads on grass at thumbnail width.
+    // how much is left reads on grass at thumbnail width. The number itself
+    // sits above the player, so the pass frame says why the pass pays: 24%
+    // against 100%, from the live state, not a caption.
     if (showStamina) {
       const frac = p.stamina / 100;
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
@@ -271,6 +276,10 @@ export function createRenderer(canvas, random) {
       ctx.beginPath();
       ctx.arc(p.x, p.y, 23, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
       ctx.stroke();
+      ctx.fillStyle = frac < 0.3 ? PALETTE.staminaLow : PALETTE.stamina;
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${Math.round(p.stamina)}%`, p.x, p.y - 32);
     }
     // Shot power above the charging player: the meter lives with the shooter,
     // not at the bottom where it crowds the control hints on a short viewport.

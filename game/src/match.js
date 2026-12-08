@@ -389,6 +389,26 @@ function aimYFor(input) {
  * Drive the controlled player from the input: move, sprint, pass, charge and loose
  * a shot, switch player. Returns nothing; the match reads the input each step.
  */
+/**
+ * A pointer position (CSS pixels) as a pass direction from the carrier.
+ * One place for both the click point and the hover, so the per-axis scale and
+ * the 30 px dead zone stay consistent. Returns null when the pointer is too
+ * close to the carrier to aim at.
+ */
+function pointerAim(input, p, ptr) {
+  if (!ptr) return null;
+  // Convert CSS pixels to logical ones, with a separate scale per axis (a
+  // stretched viewport scales height differently from width).
+  const scale = input.pointerScale ? input.pointerScale() : { x: 1, y: 1 };
+  const lx = ptr.x * scale.x;
+  const ly = ptr.y * scale.y;
+  const dx = lx - p.x;
+  const dy = ly - p.y;
+  const len = Math.hypot(dx, dy);
+  if (len <= 30) return null;
+  return { x: dx / len, y: dy / len };
+}
+
 function driveControlled(state, input, dt) {
   const p = state.controlled;
   const move = input.moveVector();
@@ -404,51 +424,37 @@ function driveControlled(state, input, dt) {
   }
   const ball = state.ball;
   if (ball.owner === p) {
-    // The pass the carrier would make right now, from the input: a click aims
-    // at the click, a keyboard pass aims where the player moves or faces.
-    // Computed every frame, not just on the pass, so the stamina of both ends
-    // shows while the carrier picks a direction, and the same aim looses it.
-    // Priority: the click on its own frame, then the move direction (what X
-    // uses), then where the pointer hovers (what a click would use), then the
-    // facing. A player standing still and pointing at B sees B's stamina
-    // before the click, not A's until the ball is already gone.
-    let aim = { x: Math.cos(p.facing), y: Math.sin(p.facing) };
-    if (actions & ACTION_CLICK_PASS) {
-      const ptr = input.clickPointer();
-      if (ptr) {
-        // Mouse click passes toward the click: convert CSS pixels to logical
-        // ones, with a separate scale per axis (a stretched viewport scales
-        // height differently from width).
-        const scale = input.pointerScale ? input.pointerScale() : { x: 1, y: 1 };
-        const lx = ptr.x * scale.x;
-        const ly = ptr.y * scale.y;
-        const dx = lx - p.x;
-        const dy = ly - p.y;
-        const len = Math.hypot(dx, dy);
-        if (len > 30) aim = { x: dx / len, y: dy / len };
-      }
-    } else if (move.x !== 0 || move.y !== 0) {
-      aim = move;
+    // The pass the carrier would make right now. Two aims, kept apart: the
+    // preview (what the stamina marks show) follows the last input — move if
+    // moving, else where the pointer hovers, else the facing. The action
+    // (what the pass does) follows its own input's rule: X uses move/facing
+    // only, never the pointer, so a keyboard pass after a hover goes where the
+    // player faces, not where the mouse happens to rest; a click uses the
+    // click point. Computed every frame, not just on the pass, so the stamina
+    // of both ends shows while the carrier picks a direction.
+    const facingAim = { x: Math.cos(p.facing), y: Math.sin(p.facing) };
+    let previewAim = facingAim;
+    if (move.x !== 0 || move.y !== 0) {
+      previewAim = move;
     } else if (input.pointer) {
-      const ptr = input.pointer();
-      if (ptr) {
-        const scale = input.pointerScale ? input.pointerScale() : { x: 1, y: 1 };
-        const lx = ptr.x * scale.x;
-        const ly = ptr.y * scale.y;
-        const dx = lx - p.x;
-        const dy = ly - p.y;
-        const len = Math.hypot(dx, dy);
-        if (len > 30) aim = { x: dx / len, y: dy / len };
-      }
+      previewAim = pointerAim(input, p, input.pointer()) || facingAim;
+    }
+    let actionAim = previewAim;
+    if (actions & ACTION_PASS) {
+      // Keyboard pass: move/facing only, never the pointer.
+      actionAim = (move.x !== 0 || move.y !== 0) ? move : facingAim;
+    } else if (actions & ACTION_CLICK_PASS) {
+      // Click pass: the click point.
+      actionAim = pointerAim(input, p, input.clickPointer()) || facingAim;
     }
     // Show both ends of that pass: the carrier and the teammate it would reach.
-    const target = pickPassTarget(state, p, aim);
+    const target = pickPassTarget(state, p, previewAim);
     state.staminaMarks = target ? [p, target] : null;
     // One action per step: a pass that lands ends the step, so releasing the
     // shot on the same step as a pass cannot also loose a shot.
     let passed = false;
     if (actions & (ACTION_PASS | ACTION_CLICK_PASS)) {
-      if (passBall(state, p, aim)) {
+      if (passBall(state, p, actionAim)) {
         state.audioPass();
         passed = true;
       }
