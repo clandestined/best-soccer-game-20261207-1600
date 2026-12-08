@@ -549,8 +549,12 @@ export function createRenderer(canvas, random) {
       for (const p of all) {
         const isControlled = p === state.controlled && screen === PHASE_PLAY;
         const isMarked = state.staminaMarks ? state.staminaMarks.includes(p) : false;
+        // Stamina (arc and % pill) only reads during play: on the goal and
+        // full-time screens it is clutter over the payoff and the result, and
+        // a pill can end up half-hidden behind the banner.
+        const showStamina = screen === PHASE_PLAY && (isControlled || isMarked);
         const chargeFrac = p === state.charging ? state.charge : null;
-        drawPlayer(p, state.teams[p.team], isControlled, isControlled || isMarked, chargeFrac, state.hideStaminaLabels);
+        drawPlayer(p, state.teams[p.team], isControlled, showStamina, chargeFrac, state.hideStaminaLabels);
         if (p === state.clickCandidate && screen === PHASE_PLAY) drawMouseIcon(p);
       }
       drawBall(state.ball);
