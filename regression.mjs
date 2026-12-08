@@ -197,6 +197,51 @@ function distToSeg(px, py, x1, y1, x2, y2) {
   check('cover frame: keeper is in the goal', Math.abs(keeper.x - (PITCH.x + PITCH.width)) < 120, `keeper@(${keeper.x.toFixed(0)},${keeper.y.toFixed(0)})`);
 }
 
+// 5. Stamina marks lifecycle, through stepMatch only: the marks come from the
+// live game loop, never from a staged frame writing them. Before the pass they
+// name the carrier and the teammate its aim would reach; while the ball
+// travels they name passer and receiver; once the opponent owns the ball they
+// clear.
+{
+  const state = createMatch(7, createRandom(7));
+  const input = makeInput();
+  state.phase = PHASE_PLAY;
+  const holder = state.teams[0].players[4];
+  holder.x = 400;
+  holder.y = centreY;
+  holder.facing = 0;
+  state.ball.owner = holder;
+  state.ball.x = holder.x + 17;
+  state.ball.y = holder.y;
+  state.controlled = holder;
+  // A teammate well to the right, so the pass is fast enough that the passer
+  // cannot trap it back at once (a short slow ball is reclaimed immediately).
+  const mate = state.teams[0].players[3];
+  mate.x = 700;
+  mate.y = centreY + 20;
+  // Aim right at the teammate, step once, before any pass.
+  input.setMove(1, 0);
+  stepMatch(state, input, STEP);
+  const beforeTarget = state.staminaMarks && state.staminaMarks[1];
+  check('marks: carrier + target before the pass', Array.isArray(state.staminaMarks) && state.staminaMarks[0] === holder && beforeTarget !== undefined && beforeTarget.team === 0, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  // Pass, step once so the pass is made, then into the flight.
+  input.press(ACTION_PASS);
+  stepMatch(state, input, STEP);
+  const passer = state.ball.lastTouch;
+  const receiver = state.ball.passTarget;
+  check('marks: pass is away, ball loose', state.ball.owner === null && receiver !== null && receiver !== undefined, `owner=${state.ball.owner ? `#${state.ball.owner.number}` : 'none'} target=${receiver ? `#${receiver.number}` : 'none'}`);
+  steps(state, input, 0.1);
+  check('marks: passer + receiver while the ball travels', Array.isArray(state.staminaMarks) && state.staminaMarks.includes(passer) && state.staminaMarks.includes(receiver), (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  // The opponent wins it: hand the ball to a Dockside player and step once.
+  const dock = state.teams[1].players[2];
+  state.ball.owner = dock;
+  state.ball.x = dock.x;
+  state.ball.y = dock.y;
+  state.ball.passTarget = null;
+  stepMatch(state, input, STEP);
+  check('marks: cleared once the opponent owns the ball', state.staminaMarks === null, state.staminaMarks ? (state.staminaMarks || []).map((p) => `#${p.number}`).join(',') : 'null');
+}
+
 if (failures > 0) {
   console.log(`${failures} check(s) failed`);
   process.exit(1);

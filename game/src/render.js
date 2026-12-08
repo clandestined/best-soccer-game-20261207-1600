@@ -138,26 +138,28 @@ export function createRenderer(canvas, random) {
     // A second harbour marker: a ship's hull in the top band, above the crowd
     // rows, so a strip of dark sky separates it from the stands. Dark steel,
     // not the crane's pale tone, so it reads against the pale crowd dots.
-    // Tested at 320 px wide: the hull and funnel still read as a ship.
+    // One big silhouette, bow + bridge, so it still reads at 320 px wide.
     const body = '#33505f';
     ctx.fillStyle = body;
     ctx.strokeStyle = body;
     // Hull: a long low shape with a raked bow, sitting in the top band.
     ctx.beginPath();
-    ctx.moveTo(96, 20);
-    ctx.lineTo(360, 20);
-    ctx.lineTo(336, 34);
-    ctx.lineTo(120, 34);
+    ctx.moveTo(70, 16);
+    ctx.lineTo(450, 16);
+    ctx.lineTo(420, 36);
+    ctx.lineTo(96, 36);
     ctx.closePath();
     ctx.fill();
-    // Funnel and mast.
-    ctx.fillRect(180, 8, 22, 12);
-    ctx.fillRect(280, 4, 6, 16);
+    // Bridge (anjungan): the tall block amidships, and the funnel forward.
+    ctx.fillRect(300, 2, 44, 14);
+    ctx.fillRect(180, 4, 24, 12);
+    // Mast aft.
+    ctx.fillRect(396, 2, 6, 14);
     // A row of portholes, pale on the dark hull, so it reads as a ship.
     ctx.fillStyle = '#cfe0ea';
-    for (let x = 132; x <= 312; x += 30) {
+    for (let x = 110; x <= 400; x += 29) {
       ctx.beginPath();
-      ctx.arc(x, 27, 3, 0, Math.PI * 2);
+      ctx.arc(x, 26, 3, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -246,17 +248,24 @@ export function createRenderer(canvas, random) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(p.number), p.x, p.y + 0.5);
-    // Facing tick.
+    // Facing tick: from the edge of the body circle, not the centre, so it
+    // never crosses the shirt number.
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
+    ctx.moveTo(p.x + Math.cos(p.facing) * 14, p.y + Math.sin(p.facing) * 14);
     ctx.lineTo(p.x + Math.cos(p.facing) * 17, p.y + Math.sin(p.facing) * 17);
     ctx.stroke();
     // Stamina arc: under the controlled player, and under any player the
-    // current staged frame marks (passer and receiver in the pass frame).
+    // match marks (passer and receiver). A dark base track under the fill, so
+    // how much is left reads on grass at thumbnail width.
     if (showStamina) {
       const frac = p.stamina / 100;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 23, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.strokeStyle = frac < 0.3 ? PALETTE.staminaLow : PALETTE.stamina;
       ctx.lineWidth = 4;
       ctx.beginPath();

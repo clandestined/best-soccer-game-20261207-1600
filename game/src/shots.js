@@ -115,11 +115,11 @@ function stagePass() {
   // The actual receiver the rules picked, and control stays with him, as in
   // real play: the frame is about him taking it, not the forward it assumed.
   // Both ends of the pass show their real stamina: the passer gassed, the
-  // receiver fresh (he has only run onto the ball).
+  // receiver fresh (he has only run onto the ball). The marks themselves come
+  // from the live game loop (driveControlled + stepMatch), never written here:
+  // writing them in the staging would let the ring assertions stay green even
+  // if the live marking broke.
   const receiver = state.ball.passTarget;
-  if (receiver) {
-    state.staminaMarks = [back, receiver];
-  }
   // A defender beaten: the Dockside left-back, a step off the lane behind
   // the ball — the pass has just gone past him and he cannot get back to it.
   // This is a frame position, not a rule step: the pass itself is played by

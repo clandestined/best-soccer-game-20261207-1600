@@ -47,7 +47,9 @@ export function createMatch(seed, random, length = MATCH_LENGTH) {
     charging: null,
     /** Where the current shot is aimed on the goal line, for the aim target. */
     aimY: null,
-    /** Players whose stamina arc the render draws (staged frames only). */
+    /** Players whose stamina arc the render draws: the carrier and the
+     * teammate its pass would reach, live in play, kept while the ball
+     * travels. Never written by a staged frame. */
     staminaMarks: null,
     /** The crowd's excitement, 0 calm to 1 erupting; the render reads it. */
     crowd: 0,
@@ -406,6 +408,10 @@ function driveControlled(state, input, dt) {
     // at the click, a keyboard pass aims where the player moves or faces.
     // Computed every frame, not just on the pass, so the stamina of both ends
     // shows while the carrier picks a direction, and the same aim looses it.
+    // Priority: the click on its own frame, then the move direction (what X
+    // uses), then where the pointer hovers (what a click would use), then the
+    // facing. A player standing still and pointing at B sees B's stamina
+    // before the click, not A's until the ball is already gone.
     let aim = { x: Math.cos(p.facing), y: Math.sin(p.facing) };
     if (actions & ACTION_CLICK_PASS) {
       const ptr = input.clickPointer();
@@ -423,6 +429,17 @@ function driveControlled(state, input, dt) {
       }
     } else if (move.x !== 0 || move.y !== 0) {
       aim = move;
+    } else if (input.pointer) {
+      const ptr = input.pointer();
+      if (ptr) {
+        const scale = input.pointerScale ? input.pointerScale() : { x: 1, y: 1 };
+        const lx = ptr.x * scale.x;
+        const ly = ptr.y * scale.y;
+        const dx = lx - p.x;
+        const dy = ly - p.y;
+        const len = Math.hypot(dx, dy);
+        if (len > 30) aim = { x: dx / len, y: dy / len };
+      }
     }
     // Show both ends of that pass: the carrier and the teammate it would reach.
     const target = pickPassTarget(state, p, aim);
