@@ -200,6 +200,7 @@ function distToSeg(px, py, x1, y1, x2, y2) {
   check('cover frame: ball heads for the bottom corner', state.ball.vy > 0, `vy=${state.ball.vy.toFixed(0)}`);
   const keeper = state.teams[1].players[0];
   check('cover frame: keeper is diving across', keeper.diving === true, keeper.diving ? 'diving' : 'set');
+  check('cover frame: keeper dive has a direction', keeper.targetX !== undefined && keeper.targetY !== undefined && Math.hypot(keeper.targetX - keeper.x, keeper.targetY - keeper.y) > 4, `target=(${keeper.targetX},${keeper.targetY}) keeper@(${keeper.x.toFixed(0)},${keeper.y.toFixed(0)})`);
   check('cover frame: keeper is in the goal', Math.abs(keeper.x - (PITCH.x + PITCH.width)) < 120, `keeper@(${keeper.x.toFixed(0)},${keeper.y.toFixed(0)})`);
   check('cover frame: stamina labels are hidden', state.hideStaminaLabels === true, state.hideStaminaLabels ? 'hidden' : 'shown');
 }
@@ -295,6 +296,10 @@ function distToSeg(px, py, x1, y1, x2, y2) {
   input.press(ACTION_PASS);
   stepMatch(state, input, STEP);
   check('input switch: X passes per facing to A, not hovered B', state.ball.passTarget === mateA, `target=${state.ball.passTarget ? `#${state.ball.passTarget.number}` : 'none'} want=#${mateA.number}`);
+  // Once the ball is away, the click icon clears (the choice is made) while
+  // the stamina marks stay for the pass in flight.
+  check('input switch: click icon clears once the ball is away', state.clickCandidate === null, state.clickCandidate ? `#${state.clickCandidate.number}` : 'null');
+  check('input switch: stamina marks stay for the pass in flight', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateA, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
 }
 {
   // On a reset, a click to B passes to B.

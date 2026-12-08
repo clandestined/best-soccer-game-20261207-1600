@@ -14,7 +14,14 @@ import { writeFile } from 'node:fs/promises';
 
 const ROOT = resolve(process.cwd(), 'game');
 const OUT = resolve(process.cwd(), 'screenshots');
-const SHOTS = ['cover', 'pass', 'goal', 'fulltime'];
+// Numbered so the dossier (alphabetical) tells the story in order: the duel,
+// then the stamina decision, then the payoff, then the result.
+const SHOTS = [
+  ['01-cover', 'cover'],
+  ['02-pass', 'pass'],
+  ['03-goal', 'goal'],
+  ['04-fulltime', 'fulltime'],
+];
 const CHROME = process.env.CHROME || '/home/hatch/workspace/tools/chrome/chrome-no-sandbox.sh';
 const PORT = 8931;
 const DEBUG_PORT = 9333;
@@ -93,7 +100,7 @@ async function evalJs(expression) {
 await send('Page.enable');
 await send('Runtime.enable');
 
-for (const shot of SHOTS) {
+for (const [file, shot] of SHOTS) {
   await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/index.html?shot=${shot}` });
   // Wait for the staged scene to paint twice.
   let ready = false;
@@ -105,10 +112,10 @@ for (const shot of SHOTS) {
   if (!ready) throw new Error(`${shot}: __shotReady never became true`);
   const state = await evalJs(`(() => { const s = window.__shotState; return { phase: s.phase, score: [s.score[0], s.score[1]] }; })()`);
   const shot2 = await send('Page.captureScreenshot', { format: 'jpeg', quality: 90 });
-  await writeFile(join(OUT, `${shot}.jpg`), Buffer.from(shot2.data, 'base64'));
-  const size = (await readFile(join(OUT, `${shot}.jpg`))).length;
-  console.log(`${shot}: phase=${state.phase} score=${state.score.join(',')}`);
-  console.log(`${shot}: ${size} bytes`);
+  await writeFile(join(OUT, `${file}.jpg`), Buffer.from(shot2.data, 'base64'));
+  const size = (await readFile(join(OUT, `${file}.jpg`))).length;
+  console.log(`${file}: phase=${state.phase} score=${state.score.join(',')}`);
+  console.log(`${file}: ${size} bytes`);
 }
 
 ws.close();

@@ -259,19 +259,56 @@ export function createRenderer(canvas, random) {
       ctx.closePath();
       ctx.fill();
     }
-    // Body in the kit colour, with the shirt number.
-    ctx.fillStyle = p.isKeeper ? team.keeper : team.shirt;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(p.number), p.x, p.y + 0.5);
+    // Body in the kit colour, with the shirt number. A diving keeper is an
+    // elongated silhouette stretched along the dive, gloves extended toward
+    // where it is going, so the dive reads as a dive and not a standing disc.
+    if (p.isKeeper && p.diving) {
+      let dx = (p.targetX ?? p.x) - p.x;
+      let dy = (p.targetY ?? p.y) - p.y;
+      if (Math.hypot(dx, dy) < 4) {
+        // Already at the dive line: fall back to facing, which points at the ball.
+        dx = Math.cos(p.facing);
+        dy = Math.sin(p.facing);
+      }
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(uy, ux));
+      ctx.fillStyle = team.keeper;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 20, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+      // Gloves: two white circles past the body, spread across the dive line.
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(p.x + ux * 25 - uy * 5, p.y + uy * 25 + ux * 5, 4, 0, Math.PI * 2);
+      ctx.arc(p.x + ux * 25 + uy * 5, p.y + uy * 25 - ux * 5, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(p.number), p.x, p.y + 0.5);
+    } else {
+      ctx.fillStyle = p.isKeeper ? team.keeper : team.shirt;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(p.number), p.x, p.y + 0.5);
+    }
     // Facing tick: from the edge of the body circle, not the centre, so it
     // never crosses the shirt number.
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';

@@ -633,12 +633,17 @@ export function stepMatch(state, input, dt = STEP) {
   claimBall(state);
   // Keep both ends of a pass visible while the ball travels to its receiver;
   // clear the marks once the opponent owns the ball, so they never point at
-  // a dead pass. The click candidate clears with them: it only matters while
-  // the carrier is choosing.
+  // a dead pass. The click candidate clears the moment the ball is loose (a
+  // pass in flight, a tackle): the choice is made, so no icon should linger
+  // over a player who is no longer the target. The marks stay for the pass
+  // in flight, so it still reads while it travels.
   if (!ball.owner && ball.passTarget && ball.lastTouch) {
     state.staminaMarks = [ball.lastTouch, ball.passTarget];
+    state.clickCandidate = null;
   } else if (ball.owner && ball.owner.team !== state.humanTeam) {
     state.staminaMarks = null;
+    state.clickCandidate = null;
+  } else if (!ball.owner) {
     state.clickCandidate = null;
   }
   tackleCheck(state, dt);
