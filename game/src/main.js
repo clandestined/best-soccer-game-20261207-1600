@@ -9,7 +9,7 @@
 
 import { MATCH_LENGTH, STEP } from './config.js';
 import { createAudio } from './audio.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
+import { ACTION_CLICK_PASS, ACTION_CONFIRM, ACTION_PAUSE, ACTION_SWITCH, createInput } from './input.js';
 import { createMatch, PHASE_FULLTIME, PHASE_GOAL, PHASE_PLAY, PHASE_TITLE, stepMatch } from './match.js';
 import { createRandom } from './random.js';
 import { createRenderer } from './render.js';
@@ -48,6 +48,8 @@ function announce(message) {
 
 function runShot(name) {
   const scene = stageShot(name);
+  // Expose the staged state so a screenshot check can read the HUD's numbers.
+  window.__shotState = scene.state;
   let painted = 0;
   function paint() {
     renderer.draw(scene.state, scene.screen);
@@ -84,9 +86,13 @@ function runGame() {
     const actions = input.takeActions();
     // Only start and pause are handled here; pass, switch and shoot belong to the
     // match, so hand them back for its next step instead of swallowing them.
-    const rest = actions & ~(ACTION_CONFIRM | ACTION_PAUSE);
-    if (rest) input.press(rest);
-    if (actions & ACTION_CONFIRM && (screen === PHASE_TITLE || screen === PHASE_FULLTIME)) {
+    // Space confirms on the title and full-time screens, but in play it switches
+    // player, as every hint promises; a click starts the kickoff from the title
+    // screen and passes toward the click in play.
+    let rest = actions & ~(ACTION_CONFIRM | ACTION_PAUSE);
+    const starting = (actions & (ACTION_CONFIRM | ACTION_CLICK_PASS))
+      && (screen === PHASE_TITLE || screen === PHASE_FULLTIME);
+    if (starting) {
       if (screen === PHASE_FULLTIME) {
         // A fresh derby: new teams, same seed's next match.
         const fresh = createMatch(seed + 1, createRandom(seed + 1), length);
@@ -97,12 +103,18 @@ function runGame() {
         state.audioWhistle = (count) => audio.whistle(count);
       }
       startMatch();
+      // The starting click must not also become a pass at kickoff.
+      rest &= ~ACTION_CLICK_PASS;
     } else if (actions & ACTION_PAUSE && screen === PHASE_PLAY) {
       paused = !paused;
       state.banner = paused ? 'PAUSED' : '';
       state.bannerSub = paused ? 'Press P to resume' : '';
       announce(paused ? 'Paused.' : 'Playing.');
     }
+    if (!starting && screen === PHASE_PLAY && (actions & ACTION_CONFIRM)) {
+      input.press(ACTION_SWITCH);
+    }
+    if (rest) input.press(rest);
     if (actions & ACTION_CONFIRM) audio.unlock();
   }
 

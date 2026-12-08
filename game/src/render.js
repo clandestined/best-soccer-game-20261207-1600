@@ -282,7 +282,7 @@ export function createRenderer(canvas, random) {
       ctx.fillStyle = PALETTE.hint;
       const stamina = Math.round(p.stamina);
       ctx.fillText(`You: #${p.number} ${state.teams[p.team].name}   ·   Stamina ${stamina}%`, 16, VIEW.height - 16);
-      ctx.fillText('WASD move · Shift sprint · X pass · hold Z shoot · Space switch · P pause', 16, VIEW.height - 34);
+      ctx.fillText('WASD move · Shift sprint · X pass · hold Z shoot · Space / Q switch · P pause', 16, VIEW.height - 34);
       if (state.charging) {
         const w = 220;
         const x = (VIEW.width - w) / 2;
@@ -357,7 +357,7 @@ export function createRenderer(canvas, random) {
     ctx.fillText(state.bannerSub, VIEW.width / 2, 340);
     ctx.fillStyle = PALETTE.banner;
     ctx.font = 'bold 24px system-ui, sans-serif';
-    ctx.fillText('Press SPACE to play the derby again', VIEW.width / 2, 420);
+    ctx.fillText('Press SPACE or click to play the derby again', VIEW.width / 2, 420);
   }
 
   return {

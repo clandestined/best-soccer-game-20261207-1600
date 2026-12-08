@@ -10,6 +10,8 @@ export const ACTION_PAUSE = 2;
 export const ACTION_SWITCH = 4;
 export const ACTION_PASS = 8;
 export const ACTION_SHOOT = 16;
+/** A mouse click: a pass toward the click, and a kickoff start on the title screen. */
+export const ACTION_CLICK_PASS = 32;
 
 const UP = new Set(['ArrowUp', 'KeyW']);
 const DOWN = new Set(['ArrowDown', 'KeyS']);
@@ -63,7 +65,9 @@ export function createInput(canvas) {
   function pointerDownEvent(event) {
     pointerMove(event);
     pointerDown = true;
-    actions |= ACTION_PASS;
+    // A click is its own action, carrying the click's coordinates with it: the
+    // match aims a click-pass at this point, and a keyboard pass never reads it.
+    actions |= ACTION_CLICK_PASS;
   }
 
   window.addEventListener('keydown', keyDown);
@@ -98,7 +102,9 @@ export function createInput(canvas) {
     shootHeld() {
       return shootHeld;
     },
-    /** The pointer's last position in CSS pixels, or null before it ever moved. */
+    /** The pointer's last position in CSS pixels, or null before it ever moved.
+     * Only read together with an ACTION_CLICK_PASS: a keyboard pass aims by
+     * movement or facing, never by where the pointer last wandered. */
     pointer() {
       return pointer;
     },

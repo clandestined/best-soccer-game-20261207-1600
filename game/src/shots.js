@@ -53,11 +53,20 @@ function steps(state, input, seconds) {
   for (let i = 0; i < n; i += 1) stepMatch(state, input, STEP);
 }
 
-/** Kick off and play the demo (both teams AI) for a few seconds: the cover frame. */
+/**
+ * Kick off and play five seconds as the human (Harbour Lights) with a scripted
+ * input: dribble upfield, slip a pass, keep the move going. The cover must show
+ * the human as Harbour Lights — the demo drives both teams, so it cannot
+ * promise which shirt the HUD names.
+ */
 function stageCover() {
   const state = createMatch(9, createRandom(9));
+  const input = scriptedInput();
   state.phase = PHASE_PLAY;
-  steps(state, null, 5);
+  input.setMove(1, 0);
+  steps(state, input, 0.8);
+  input.press(ACTION_PASS);
+  steps(state, input, 4.2);
   return { state, screen: SCREEN_PLAY };
 }
 

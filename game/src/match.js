@@ -1,13 +1,15 @@
 // The match: the state machine that turns players and a ball into a game. It owns
 // the clock, the score, kickoffs, goals, the celebration and full time, and the two
 // verbs that make it soccer: passing (a ball that travels to a teammate's run) and
-// shooting (a charged shot that rises). The controlled player is whoever last touched
-// the ball on their team; Space cycles to the nearest teammate instead.
+// shooting (a charged shot that rises). The human always plays Harbour Lights: when
+// Dockside win the ball, control stays with a Harbour defender and the Dockside
+// carrier runs the same AI decisions the demo uses. Space cycles to the nearest
+// teammate instead.
 
 import {
   BALL, CELEBRATION, GOAL, MATCH_LENGTH, PASS, PITCH, PLAYER, SHOT, STAMINA, STEP,
 } from './config.js';
-import { ACTION_PASS, ACTION_SWITCH } from './input.js';
+import { ACTION_CLICK_PASS, ACTION_PASS, ACTION_SWITCH } from './input.js';
 import { ballSpeed, createBall, crossedGoalLine, resetBall, stepBall } from './ball.js';
 import { decideAi, movePlayer, nearestOpponent, nearestTeammate } from './players.js';
 import { attackedGoal, createTeams, defendedGoal } from './teams.js';
@@ -66,6 +68,10 @@ export function createMatch(seed, random, length = MATCH_LENGTH) {
     audioWhistle: () => {},
     /** Which team kicks off next. */
     kickoffTeam: 0,
+    /** The human always plays Harbour Lights (team 0); Dockside is AI-only. */
+    humanTeam: 0,
+    /** The team that scored the last goal; the conceding team restarts. */
+    lastScoringTeam: null,
   };
   placeKickoff(state, 0);
   return state;
@@ -94,7 +100,11 @@ export function placeKickoff(state, teamIndex) {
   state.ball.owner = forward;
   state.ball.x = forward.x + (teamIndex === 0 ? 16 : -16);
   state.ball.y = forward.y;
-  state.controlled = forward;
+  // The human stays Harbour Lights whatever the restart: when Dockside kick off,
+  // the human takes the Harbour player nearest the ball instead of the opponent.
+  state.controlled = teamIndex === state.humanTeam
+    ? forward
+    : nearestTeammate(state.teams[state.humanTeam], state.ball.x, state.ball.y, null);
   state.charge = 0;
   state.charging = null;
   state.kickoffTeam = teamIndex;
@@ -179,7 +189,9 @@ export function passBall(state, passer, aim) {
   ball.passTarget = target;
   ball.trail.length = 0;
   state.passes[passer.team] += 1;
-  state.controlled = target;
+  // Only a Harbour pass moves the human's control to the receiver; a Dockside
+  // pass leaves the human on their nearest defender.
+  if (passer.team === state.humanTeam) state.controlled = target;
   return true;
 }
 
@@ -220,6 +232,8 @@ export function shootBall(state, shooter, charge) {
 /** A goal has been scored by `teamIndex`: count it, erupt the crowd, celebrate. */
 function scoreGoal(state, teamIndex) {
   state.score[teamIndex] += 1;
+  // The conceding team takes the next kickoff, never the scorer.
+  state.lastScoringTeam = teamIndex;
   state.lastScorer = state.teams[teamIndex];
   state.phase = PHASE_GOAL;
   state.phaseTime = 0;
@@ -297,7 +311,9 @@ function claimBall(state) {
   }
 }
 
-/** Put the ball at a player's feet: they own it, it stops, they are the controlled one. */
+/** Put the ball at a player's feet: they own it, it stops. Control follows only a
+ * Harbour claim; when Dockside win it, the human takes the Harbour player nearest
+ * the ball instead of ending up playing as the opponent. */
 function claim(state, player) {
   const ball = state.ball;
   ball.owner = player;
@@ -306,7 +322,12 @@ function claim(state, player) {
   ball.vy = 0;
   ball.vz = 0;
   ball.z = 0;
-  state.controlled = player;
+  if (player.team === state.humanTeam) {
+    state.controlled = player;
+  } else {
+    const defender = nearestTeammate(state.teams[state.humanTeam], ball.x, ball.y, null);
+    if (defender) state.controlled = defender;
+  }
 }
 
 /** A defender glued to the carrier wins the ball back after a short press. */
@@ -362,18 +383,24 @@ function driveControlled(state, input, dt) {
   }
   const ball = state.ball;
   if (ball.owner === p) {
-    if (actions & ACTION_PASS) {
+    if (actions & (ACTION_PASS | ACTION_CLICK_PASS)) {
+      // A click passes toward the click; a keyboard pass aims where the player
+      // moves or faces. A mere pointer move never steers a pass: the click's
+      // coordinates travel with the click action itself, so X never reuses a
+      // stale cursor position.
       let aim = { x: Math.cos(p.facing), y: Math.sin(p.facing) };
-      const ptr = input.pointer();
-      if (ptr) {
-        // Mouse click passes toward the click: convert CSS pixels to logical ones.
-        const scale = input.pointerScale ? input.pointerScale() : 1;
-        const lx = ptr.x * scale;
-        const ly = ptr.y * scale;
-        const dx = lx - p.x;
-        const dy = ly - p.y;
-        const len = Math.hypot(dx, dy);
-        if (len > 30) aim = { x: dx / len, y: dy / len };
+      if (actions & ACTION_CLICK_PASS) {
+        const ptr = input.pointer();
+        if (ptr) {
+          // Mouse click passes toward the click: convert CSS pixels to logical ones.
+          const scale = input.pointerScale ? input.pointerScale() : 1;
+          const lx = ptr.x * scale;
+          const ly = ptr.y * scale;
+          const dx = lx - p.x;
+          const dy = ly - p.y;
+          const len = Math.hypot(dx, dy);
+          if (len > 30) aim = { x: dx / len, y: dy / len };
+        }
       } else if (move.x !== 0 || move.y !== 0) {
         aim = move;
       }
@@ -397,29 +424,49 @@ function driveControlled(state, input, dt) {
   }
 }
 
+/**
+ * Drive one AI ball-carrier: dribble toward goal, pass when pressed, shoot when
+ * close. Shared by the demo (both teams) and the human game (Dockside only, so
+ * the opponent actually attacks instead of standing still once it wins the ball).
+ */
+function driveCarrier(state, p) {
+  const goal = attackedGoal(p.team);
+  const centreY = PITCH.y + PITCH.height / 2;
+  const distGoal = Math.hypot(goal.x - p.x, centreY - p.y);
+  const presser = nearestOpponent(state.teams, p.team, p.x, p.y);
+  const pressed = presser && Math.hypot(presser.x - p.x, presser.y - p.y) < 46;
+  if (distGoal < 260 && state.random() < 0.02) {
+    shootBall(state, p, 0.55 + state.random() * 0.45);
+  } else if (pressed && state.random() < 0.06) {
+    const aim = { x: goal.x > p.x ? 1 : -1, y: (centreY - p.y) / 300 };
+    const len = Math.hypot(aim.x, aim.y) || 1;
+    passBall(state, p, { x: aim.x / len, y: aim.y / len });
+  } else {
+    p.targetX = p.x + (goal.x > p.x ? 60 : -60);
+    p.targetY = p.y + (centreY - p.y) * 0.1;
+    p.wantSprint = distGoal > 320 && p.stamina > 30;
+  }
+}
+
 /** Let the AI drive both teams: the demo / attract mode the shots use too. */
 function driveDemo(state) {
   const ball = state.ball;
   if (ball.owner) {
-    const p = ball.owner;
-    // The carrier dribbles toward goal, passes when pressed, shoots when close.
-    const goal = attackedGoal(p.team);
-    const centreY = PITCH.y + PITCH.height / 2;
-    const distGoal = Math.hypot(goal.x - p.x, centreY - p.y);
-    const presser = nearestOpponent(state.teams, p.team, p.x, p.y);
-    const pressed = presser && Math.hypot(presser.x - p.x, presser.y - p.y) < 46;
-    if (distGoal < 260 && state.random() < 0.02) {
-      shootBall(state, p, 0.55 + state.random() * 0.45);
-    } else if (pressed && state.random() < 0.06) {
-      const aim = { x: goal.x > p.x ? 1 : -1, y: (centreY - p.y) / 300 };
-      const len = Math.hypot(aim.x, aim.y) || 1;
-      passBall(state, p, { x: aim.x / len, y: aim.y / len });
-    } else {
-      p.targetX = p.x + (goal.x > p.x ? 60 : -60);
-      p.targetY = p.y + (centreY - p.y) * 0.1;
-      p.wantSprint = distGoal > 320 && p.stamina > 30;
-    }
-    state.controlled = p;
+    // Capture the carrier first: a pass inside driveCarrier clears ball.owner.
+    const carrier = ball.owner;
+    driveCarrier(state, carrier);
+    state.controlled = carrier;
+  }
+}
+
+/**
+ * In the human game, drive the Dockside carrier with the same decisions the demo
+ * uses. Runs after decideAi so its dribble target is the one that sticks.
+ */
+function driveAiCarrier(state) {
+  const ball = state.ball;
+  if (ball.owner && ball.owner.team !== state.humanTeam) {
+    driveCarrier(state, ball.owner);
   }
 }
 
@@ -451,7 +498,7 @@ export function stepMatch(state, input, dt = STEP) {
       state.banner = '';
       state.bannerSub = '';
       state.phase = PHASE_PLAY;
-      placeKickoff(state, 1 - state.kickoffTeam);
+      placeKickoff(state, 1 - state.lastScoringTeam);
       state.audioWhistle(1);
     }
     return;
@@ -460,9 +507,14 @@ export function stepMatch(state, input, dt = STEP) {
   // PHASE_PLAY
   state.time += dt;
   state.crowd = Math.max(0, state.crowd - dt * 0.06);
-  if (input) driveControlled(state, input, dt);
-  else driveDemo(state);
-  decideAi(state.teams, state.ball, state.controlled, state.random);
+  if (input) {
+    driveControlled(state, input, dt);
+    decideAi(state.teams, state.ball, state.controlled, state.random);
+    driveAiCarrier(state);
+  } else {
+    driveDemo(state);
+    decideAi(state.teams, state.ball, state.controlled, state.random);
+  }
   for (const team of state.teams) {
     for (const p of team.players) {
       if (p.tackleCooldown > 0) p.tackleCooldown -= dt;
