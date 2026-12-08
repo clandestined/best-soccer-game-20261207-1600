@@ -30,6 +30,9 @@ export function createInput(canvas) {
   let shootHeld = false;
   /** Where the pointer last was, in canvas CSS pixels (converted by the caller). */
   let pointer = null;
+  /** Where the pointer was when it was pressed down, in CSS pixels: a click-pass
+   * aims at this point, not at wherever the pointer has wandered since. */
+  let clickPoint = null;
   let pointerDown = false;
 
   function keyDown(event) {
@@ -65,6 +68,9 @@ export function createInput(canvas) {
   function pointerDownEvent(event) {
     pointerMove(event);
     pointerDown = true;
+    // Store the click's coordinates now: a later pointer move must not steer
+    // the pass the click queues. The point is consumed with the action.
+    clickPoint = { x: pointer.x, y: pointer.y };
     // A click is its own action, carrying the click's coordinates with it: the
     // match aims a click-pass at this point, and a keyboard pass never reads it.
     actions |= ACTION_CLICK_PASS;
@@ -103,10 +109,15 @@ export function createInput(canvas) {
       return shootHeld;
     },
     /** The pointer's last position in CSS pixels, or null before it ever moved.
-     * Only read together with an ACTION_CLICK_PASS: a keyboard pass aims by
-     * movement or facing, never by where the pointer last wandered. */
+     * A keyboard pass aims by movement or facing, never by where the pointer
+     * last wandered; a click pass reads clickPointer() instead. */
     pointer() {
       return pointer;
+    },
+    /** The coordinates stored at the last pointerdown, in CSS pixels, or null
+     * when no click is queued. Read together with an ACTION_CLICK_PASS. */
+    clickPointer() {
+      return clickPoint;
     },
     /** Logical pixels per CSS pixel, for turning a click into a pitch position. */
     pointerScale() {
@@ -116,10 +127,13 @@ export function createInput(canvas) {
     pointerDown() {
       return pointerDown;
     },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
+    /** The one-shot presses since the last call, as ACTION_* flags. Taking a
+     * click also consumes its stored coordinates: they are kept while the
+     * click is still queued, dropped once it has been taken. */
     takeActions() {
       const taken = actions;
       actions = 0;
+      if (!(taken & ACTION_CLICK_PASS)) clickPoint = null;
       return taken;
     },
     /** For scripted scenes and tests: press an action without a real key. */

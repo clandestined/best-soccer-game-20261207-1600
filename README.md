@@ -23,7 +23,7 @@ well-placed finish beats the dive.
 | WASD / arrows | Move |
 | Shift | Sprint (drains stamina) |
 | X or click | Pass — toward where you move, or toward the click |
-| Hold Z, release | Charge and loose a shot — it rises as it flies |
+| Hold Z, release | Charge and loose a shot — hold ↑ / ↓ while releasing to pick a corner; it rises as it flies |
 | Space | Switch to the teammate nearest the ball |
 | P / Esc | Pause |
 
@@ -40,7 +40,7 @@ plain canvas JavaScript with WebAudio sounds synthesised at runtime.
 - `?demo=1` — watch the AI play both teams.
 - `?seed=N` — fix the match's random stream.
 - `?length=N` — a match of N real seconds.
-- `?shot=cover|pass|shot|goal` — stage a screenshot scene.
+- `?shot=cover|pass|shot|goal|fulltime` — stage a screenshot scene.
 
 ## Layout
 

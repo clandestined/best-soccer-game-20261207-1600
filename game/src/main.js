@@ -4,8 +4,8 @@
 //
 // ?seed=N fixes the match's random stream. ?demo=1 lets the AI play both teams.
 // ?length=N plays a match of N real seconds (for a quick full-time check).
-// ?shot=cover|pass|shot|goal (with &seed=N) stages that scene instead of running the
-// loop, paints it twice and sets window.__shotReady for a screenshot.
+// ?shot=cover|pass|shot|goal|fulltime (with &seed=N) stages that scene instead of
+// running the loop, paints it twice and sets window.__shotReady for a screenshot.
 
 import { MATCH_LENGTH, STEP } from './config.js';
 import { createAudio } from './audio.js';

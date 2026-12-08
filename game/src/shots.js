@@ -1,14 +1,14 @@
-// The screenshot scenes behind ?shot=cover|pass|shot|goal. Each one plays the real
-// rules forward from a fresh match for a fixed number of steps, steered by a scripted
-// input (move, pass, hold and release a shot), so the frame is what real play looks
-// like and the same seed always gives the same frame. No scene is composited: every
-// pixel comes from the game code.
+// The screenshot scenes behind ?shot=cover|pass|shot|goal|fulltime. Each one plays
+// the real rules forward from a fresh match for a fixed number of steps, steered by
+// a scripted input (move, pass, hold and release a shot), so the frame is what real
+// play looks like and the same seed always gives the same frame. No scene is
+// composited: every pixel comes from the game code.
 
 import { PITCH, STEP } from './config.js';
 import { ACTION_PASS } from './input.js';
-import { createMatch, PHASE_GOAL, PHASE_PLAY, stepMatch } from './match.js';
+import { createMatch, PHASE_FULLTIME, PHASE_GOAL, PHASE_PLAY, stepMatch } from './match.js';
 import { createRandom } from './random.js';
-import { SCREEN_GOAL, SCREEN_PLAY } from './render.js';
+import { SCREEN_FULLTIME, SCREEN_GOAL, SCREEN_PLAY } from './render.js';
 
 /** A scripted input the scenes drive the match with, one step at a time. */
 function scriptedInput() {
@@ -33,6 +33,9 @@ function scriptedInput() {
     pointer() {
       return null;
     },
+    clickPointer() {
+      return null;
+    },
     pointerScale() {
       return 1;
     },
@@ -54,20 +57,13 @@ function steps(state, input, seconds) {
 }
 
 /**
- * Kick off and play five seconds as the human (Harbour Lights) with a scripted
- * input: dribble upfield, slip a pass, keep the move going. The cover must show
- * the human as Harbour Lights — the demo drives both teams, so it cannot
- * promise which shirt the HUD names.
+ * The cover is the best action frame, not a kickoff: a shot rising at the keeper,
+ * who is already reacting. The human is Harbour Lights, the charge bar and the
+ * stamina arc are readable, and the ball is in flight — the frame a thumbnail
+ * has to sell. It is the same staging as the shot scene.
  */
 function stageCover() {
-  const state = createMatch(9, createRandom(9));
-  const input = scriptedInput();
-  state.phase = PHASE_PLAY;
-  input.setMove(1, 0);
-  steps(state, input, 0.8);
-  input.press(ACTION_PASS);
-  steps(state, input, 4.2);
-  return { state, screen: SCREEN_PLAY };
+  return stageShotScene();
 }
 
 /** A through-ball in flight: the defender at the back slips it long to the runner. */
@@ -146,13 +142,28 @@ function stageGoal() {
   return { state, screen: state.phase === PHASE_GOAL ? SCREEN_GOAL : SCREEN_PLAY };
 }
 
+/** Full time: a real demo match played to the whistle, so the final screen
+ * shows a score, stats and the play-again prompt from a match that finished.
+ * Seed 7 over 30 seconds ends 2:0 to Harbour Lights. */
+function stageFullTime() {
+  const state = createMatch(7, createRandom(7), 30);
+  state.phase = PHASE_PLAY;
+  let waited = 0;
+  while (state.phase !== PHASE_FULLTIME && waited < 240) {
+    stepMatch(state, null, STEP);
+    waited += STEP;
+  }
+  return { state, screen: SCREEN_FULLTIME };
+}
+
 /**
- * Set up the named scene (cover, pass, shot or goal; any other name is cover) and
- * return the state and the screen to draw over it.
+ * Set up the named scene (cover, pass, shot, goal or fulltime; any other name is
+ * cover) and return the state and the screen to draw over it.
  */
 export function stageShot(name) {
   if (name === 'pass') return stagePass();
   if (name === 'shot') return stageShotScene();
   if (name === 'goal') return stageGoal();
+  if (name === 'fulltime') return stageFullTime();
   return stageCover();
 }

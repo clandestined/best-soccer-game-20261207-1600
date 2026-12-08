@@ -133,6 +133,45 @@ export function createRenderer(canvas, random) {
     ctx.fillRect(x0 - 3, cy + GOAL.halfWidth - 5, 6, 8);
   }
 
+  function drawCrane() {
+    // One dock marker outside the lines: a container crane silhouette in the
+    // top-right corner, so the harbour reads even when the pitch is shrunk to
+    // a thumbnail. Drawn before the crowd, so the stands sit in front of it.
+    const body = '#1e4d33';
+    ctx.fillStyle = body;
+    ctx.strokeStyle = body;
+    // Tower and jib.
+    ctx.fillRect(1228, 30, 10, 70);
+    ctx.fillRect(1146, 30, 104, 7);
+    ctx.fillRect(1238, 30, 22, 7);
+    // Apex and tie bars to the jib ends.
+    ctx.beginPath();
+    ctx.moveTo(1228, 30);
+    ctx.lineTo(1238, 30);
+    ctx.lineTo(1233, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(1233, 18);
+    ctx.lineTo(1148, 33);
+    ctx.moveTo(1233, 18);
+    ctx.lineTo(1258, 33);
+    ctx.stroke();
+    // Hoist cable and hook block hanging off the jib tip.
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(1152, 37);
+    ctx.lineTo(1152, 62);
+    ctx.stroke();
+    ctx.fillRect(1148, 62, 8, 6);
+    // Amber beacon on the apex.
+    ctx.fillStyle = '#f5b301';
+    ctx.beginPath();
+    ctx.arc(1233, 14, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function drawCrowd(state) {
     const excitement = state.crowd;
     for (const dot of crowd) {
@@ -282,7 +321,7 @@ export function createRenderer(canvas, random) {
       ctx.fillStyle = PALETTE.hint;
       const stamina = Math.round(p.stamina);
       ctx.fillText(`You: #${p.number} ${state.teams[p.team].name}   ·   Stamina ${stamina}%`, 16, VIEW.height - 16);
-      ctx.fillText('WASD move · Shift sprint · X pass · hold Z shoot · Space / Q switch · P pause', 16, VIEW.height - 34);
+      ctx.fillText('WASD move · Shift sprint · X pass · hold Z shoot, ↑↓ aim · Space / Q switch · P pause', 16, VIEW.height - 34);
       if (state.charging) {
         const w = 220;
         const x = (VIEW.width - w) / 2;
@@ -333,7 +372,7 @@ export function createRenderer(canvas, random) {
     ctx.fillStyle = PALETTE.text;
     ctx.font = '600 20px system-ui, sans-serif';
     ctx.fillText('WASD / arrows — move      Shift — sprint      X or click — pass', VIEW.width / 2, 386);
-    ctx.fillText('Hold Z — charge a shot, release to shoot      Space — switch player', VIEW.width / 2, 416);
+    ctx.fillText('Hold Z — charge a shot, aim with ↑ / ↓, release to shoot      Space — switch player', VIEW.width / 2, 416);
     ctx.fillText('P — pause      First to the final whistle wins the derby.', VIEW.width / 2, 446);
     ctx.fillStyle = PALETTE.banner;
     ctx.font = 'bold 24px system-ui, sans-serif';
@@ -369,6 +408,7 @@ export function createRenderer(canvas, random) {
       ctx.fillRect(0, 0, VIEW.width, VIEW.height);
       ctx.fillStyle = PALETTE.stand;
       ctx.fillRect(PITCH.x - 64, PITCH.y - 64, PITCH.width + 128, PITCH.height + 128);
+      drawCrane();
       drawCrowd(state);
       drawPitch();
       drawGoal(0);

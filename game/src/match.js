@@ -195,20 +195,22 @@ export function passBall(state, passer, aim) {
   return true;
 }
 
-/** Loose a charged shot at the goal the shooter attacks, rising as it flies. */
-export function shootBall(state, shooter, charge) {
+/** Loose a charged shot at the goal the shooter attacks, rising as it flies.
+ * `aimY` (optional) is the vertical target on the goal line: the human picks a
+ * corner by holding up or down when releasing the shot; the AI passes nothing
+ * and keeps the old random aim. */
+export function shootBall(state, shooter, charge, aimY) {
   const ball = state.ball;
   const goal = attackedGoal(shooter.team);
   const centreY = PITCH.y + PITCH.height / 2;
   const tired = shooter.stamina < STAMINA.tiredBelow;
   const spread = ((tired ? SHOT.tiredSpread : SHOT.freshSpread) * Math.PI) / 180;
-  const aimY = clamp(
-    centreY + (state.random() - 0.5) * (GOAL.halfWidth * 2 - 24) + (state.random() - 0.5) * spread * 260,
-    centreY - GOAL.halfWidth + 10,
-    centreY + GOAL.halfWidth - 10,
-  );
+  const targetY = aimY === undefined
+    ? centreY + (state.random() - 0.5) * (GOAL.halfWidth * 2 - 24) + (state.random() - 0.5) * spread * 260
+    : aimY;
+  const clampedY = clamp(targetY, centreY - GOAL.halfWidth + 10, centreY + GOAL.halfWidth - 10);
   const dx = goal.x - ball.x;
-  const dy = aimY - ball.y;
+  const dy = clampedY - ball.y;
   const dist = Math.hypot(dx, dy) || 1;
   const power = 0.55 + 0.45 * (shooter.stamina / STAMINA.max);
   const speed = BALL.shotMinSpeed + (BALL.shotMaxSpeed - BALL.shotMinSpeed) * charge * power;
@@ -383,14 +385,17 @@ function driveControlled(state, input, dt) {
   }
   const ball = state.ball;
   if (ball.owner === p) {
+    // One action per step: a pass that lands ends the step, so releasing the
+    // shot on the same step as a pass cannot also loose a shot.
+    let passed = false;
     if (actions & (ACTION_PASS | ACTION_CLICK_PASS)) {
       // A click passes toward the click; a keyboard pass aims where the player
       // moves or faces. A mere pointer move never steers a pass: the click's
-      // coordinates travel with the click action itself, so X never reuses a
-      // stale cursor position.
+      // coordinates were stored at pointerdown and travel with the click
+      // action itself, so X never reuses a stale cursor position.
       let aim = { x: Math.cos(p.facing), y: Math.sin(p.facing) };
       if (actions & ACTION_CLICK_PASS) {
-        const ptr = input.pointer();
+        const ptr = input.clickPointer();
         if (ptr) {
           // Mouse click passes toward the click: convert CSS pixels to logical ones.
           const scale = input.pointerScale ? input.pointerScale() : 1;
@@ -404,13 +409,31 @@ function driveControlled(state, input, dt) {
       } else if (move.x !== 0 || move.y !== 0) {
         aim = move;
       }
-      if (passBall(state, p, aim)) state.audioPass();
+      if (passBall(state, p, aim)) {
+        state.audioPass();
+        passed = true;
+      }
     }
-    if (input.shootHeld()) {
+    if (passed) {
+      // The pass took the step: clear any charge so a later release cannot
+      // loose a shot from it.
+      state.charge = 0;
+      state.charging = null;
+    } else if (input.shootHeld()) {
       state.charge = Math.min(1, state.charge + dt / SHOT.chargeTime);
       state.charging = p;
     } else if (state.charging === p && state.charge > 0.08) {
-      shootBall(state, p, state.charge);
+      // Aim the shot: hold up for the top corner, down for the bottom one,
+      // neither for the middle. The direction is read at release, so the
+      // player picks the corner while charging.
+      const mv = input.moveVector();
+      const centreY = PITCH.y + PITCH.height / 2;
+      const aimY = mv.y < 0
+        ? centreY - GOAL.halfWidth + 14
+        : mv.y > 0
+          ? centreY + GOAL.halfWidth - 14
+          : undefined;
+      shootBall(state, p, state.charge, aimY);
       state.audioShoot();
       state.charge = 0;
       state.charging = null;
@@ -521,17 +544,20 @@ export function stepMatch(state, input, dt = STEP) {
       movePlayer(p, dt);
     }
   }
-  // The dribbled ball rides with its owner.
+  // The dribbled ball rides with its owner, but never past the line: a goal
+  // needs the ball released, so carrying it across the line scores nothing.
   const ball = state.ball;
   if (ball.owner) {
     const o = ball.owner;
-    ball.x = o.x + Math.cos(o.facing) * 17;
-    ball.y = o.y + Math.sin(o.facing) * 17;
+    ball.x = clamp(o.x + Math.cos(o.facing) * 17, PITCH.x, PITCH.x + PITCH.width);
+    ball.y = clamp(o.y + Math.sin(o.facing) * 17, PITCH.y, PITCH.y + PITCH.height);
   }
   stepBall(ball, dt);
   claimBall(state);
   tackleCheck(state, dt);
-  const goalSide = crossedGoalLine(ball);
+  // A goal only counts on a released ball: the dribbled ball is clamped inside
+  // the field above, so walking it to the line can never score.
+  const goalSide = ball.owner ? -1 : crossedGoalLine(ball);
   if (goalSide >= 0) {
     // Left line crossed: team 1 scores; right line: team 0 scores.
     scoreGoal(state, goalSide === 0 ? 1 : 0);
