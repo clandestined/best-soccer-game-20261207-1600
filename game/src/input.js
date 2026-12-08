@@ -84,6 +84,11 @@ export function createInput(canvas) {
   });
   canvas.addEventListener('pointermove', pointerMove);
   canvas.addEventListener('pointerdown', pointerDownEvent);
+  // Leaving the canvas clears the hover: a stale pointer position must not
+  // keep steering the pass preview after the mouse is gone.
+  canvas.addEventListener('pointerleave', () => {
+    pointer = null;
+  });
   canvas.addEventListener('pointerup', () => {
     pointerDown = false;
   });

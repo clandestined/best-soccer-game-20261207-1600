@@ -275,10 +275,15 @@ function distToSeg(px, py, x1, y1, x2, y2) {
   input.setMove(1, 0);
   stepMatch(state, input, STEP);
   check('input switch: moving previews A', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateA, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
-  // Release the move: the preview returns to the hover.
+  // Release the move: the preview STAYS on A. The pointer has not moved since
+  // the keyboard was used, so a stale hover never pulls it back to B.
   input.setMove(0, 0);
   stepMatch(state, input, STEP);
-  check('input switch: released move previews B again', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateB, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  check('input switch: released move still previews A, not stale B', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateA, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
+  // A new pointer movement hands the preview back to the pointer.
+  input.setPointer(mateB.x + 10, mateB.y + 10);
+  stepMatch(state, input, STEP);
+  check('input switch: new pointer movement previews B again', Array.isArray(state.staminaMarks) && state.staminaMarks[1] === mateB, (state.staminaMarks || []).map((p) => `#${p.number}`).join(','));
   // Press X: the pass goes per facing (to A), not to the hovered B.
   input.press(ACTION_PASS);
   stepMatch(state, input, STEP);

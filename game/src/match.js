@@ -51,6 +51,11 @@ export function createMatch(seed, random, length = MATCH_LENGTH) {
      * teammate its pass would reach, live in play, kept while the ball
      * travels. Never written by a staged frame. */
     staminaMarks: null,
+    /** Last input device ('keyboard' | 'pointer' | null) and the pointer
+     * position last seen, so the pass preview sticks to the device actually
+     * used: a stale hover never pulls it back after the keyboard was used. */
+    lastInputDevice: null,
+    lastPointer: null,
     /** The crowd's excitement, 0 calm to 1 erupting; the render reads it. */
     crowd: 0,
     /** Confetti pieces thrown on a goal: {x, y, vx, vy, colour, life}. */
@@ -425,19 +430,28 @@ function driveControlled(state, input, dt) {
   const ball = state.ball;
   if (ball.owner === p) {
     // The pass the carrier would make right now. Two aims, kept apart: the
-    // preview (what the stamina marks show) follows the last input — move if
-    // moving, else where the pointer hovers, else the facing. The action
-    // (what the pass does) follows its own input's rule: X uses move/facing
-    // only, never the pointer, so a keyboard pass after a hover goes where the
-    // player faces, not where the mouse happens to rest; a click uses the
-    // click point. Computed every frame, not just on the pass, so the stamina
-    // of both ends shows while the carrier picks a direction.
+    // preview (what the stamina marks show) follows the device actually used
+    // — keyboard once the player moves, pointer only on a new pointer
+    // movement, so a stale hover never pulls the preview back after the
+    // keyboard was used. The action (what the pass does) follows its own
+    // input's rule: X uses move/facing only, never the pointer, so a keyboard
+    // pass after a hover goes where the player faces, not where the mouse
+    // happens to rest; a click uses the click point. Computed every frame, not
+    // just on the pass, so the stamina of both ends shows while the carrier
+    // picks a direction.
     const facingAim = { x: Math.cos(p.facing), y: Math.sin(p.facing) };
+    const ptr = input.pointer ? input.pointer() : null;
+    const ptrMoved = ptr && (!state.lastPointer || ptr.x !== state.lastPointer.x || ptr.y !== state.lastPointer.y);
+    if (ptr) state.lastPointer = { x: ptr.x, y: ptr.y };
+    else state.lastPointer = null;
+    if (move.x !== 0 || move.y !== 0) state.lastInputDevice = 'keyboard';
+    else if (ptrMoved) state.lastInputDevice = 'pointer';
+    else if (!ptr) state.lastInputDevice = 'keyboard';
     let previewAim = facingAim;
-    if (move.x !== 0 || move.y !== 0) {
+    if (state.lastInputDevice === 'pointer' && ptr) {
+      previewAim = pointerAim(input, p, ptr) || facingAim;
+    } else if (move.x !== 0 || move.y !== 0) {
       previewAim = move;
-    } else if (input.pointer) {
-      previewAim = pointerAim(input, p, input.pointer()) || facingAim;
     }
     let actionAim = previewAim;
     if (actions & ACTION_PASS) {
