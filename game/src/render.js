@@ -5,6 +5,7 @@
 
 import { GOAL, PALETTE, PITCH, VIEW } from './config.js';
 import { clockText, halfText, PHASE_FULLTIME, PHASE_GOAL, PHASE_PLAY, PHASE_TITLE } from './match.js';
+import { attackedGoal } from './teams.js';
 
 const CROWD_COLOURS = [PALETTE.crowdA, PALETTE.crowdB, PALETTE.crowdC, PALETTE.crowdD, PALETTE.crowdE];
 
@@ -137,12 +138,12 @@ export function createRenderer(canvas, random) {
     // One dock marker outside the lines: a container crane silhouette in the
     // top-right corner, so the harbour reads even when the pitch is shrunk to
     // a thumbnail. Drawn before the crowd, so the stands sit in front of it.
-    const body = '#1e4d33';
+    const body = '#cfe0ea';
     ctx.fillStyle = body;
     ctx.strokeStyle = body;
     // Tower and jib.
-    ctx.fillRect(1228, 30, 10, 70);
-    ctx.fillRect(1146, 30, 104, 7);
+    ctx.fillRect(1226, 30, 14, 70);
+    ctx.fillRect(1146, 28, 104, 10);
     ctx.fillRect(1238, 30, 22, 7);
     // Apex and tie bars to the jib ends.
     ctx.beginPath();
@@ -151,7 +152,7 @@ export function createRenderer(canvas, random) {
     ctx.lineTo(1233, 16);
     ctx.closePath();
     ctx.fill();
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(1233, 18);
     ctx.lineTo(1148, 33);
@@ -159,7 +160,7 @@ export function createRenderer(canvas, random) {
     ctx.lineTo(1258, 33);
     ctx.stroke();
     // Hoist cable and hook block hanging off the jib tip.
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(1152, 37);
     ctx.lineTo(1152, 62);
@@ -334,6 +335,19 @@ export function createRenderer(canvas, random) {
         ctx.font = 'bold 12px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('SHOT POWER', x + w / 2, y - 8);
+        // Aim target at the goal mouth: where this shot is headed right now.
+        if (state.aimY != null) {
+          const goal = attackedGoal(state.charging.team);
+          ctx.strokeStyle = PALETTE.power;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(goal.x, state.aimY, 11, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = PALETTE.power;
+          ctx.beginPath();
+          ctx.arc(goal.x, state.aimY, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
   }

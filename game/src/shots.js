@@ -77,6 +77,8 @@ function stagePass() {
   back.x = PITCH.x + 190;
   back.y = PITCH.y + PITCH.height / 2 - 90;
   back.facing = 0;
+  back.stamina = 18; // Tired passer: the frame shows a gassed player slipping it long.
+  state.teams[0].players[4].stamina = 100; // Fresh runner receiving it.
   state.ball.owner = back;
   state.ball.x = back.x + 17;
   state.ball.y = back.y;
@@ -86,6 +88,10 @@ function stagePass() {
   input.press(ACTION_PASS);
   // Catch the pass mid-flight: it travels ~0.8 s to the runner.
   steps(state, input, 0.18);
+  // Control follows the loose ball to the nearest teammate, so point it back at
+  // the tired passer: the frame is about him slipping it long, not the fresh
+  // player nearest the ball.
+  state.controlled = back;
   return { state, screen: SCREEN_PLAY };
 }
 
@@ -131,6 +137,9 @@ function stageGoal() {
   steps(state, input, 0.2);
   input.setShoot(true);
   steps(state, input, 0.5);
+  // Aim the bottom corner: a neutral centre shot is saved by the keeper, and
+  // on this seed the keeper reads the top corner. (Verified: seed 3 scores low.)
+  input.setMove(1, 1);
   input.setShoot(false);
   // Step until the ball crosses the line and the celebration starts.
   let waited = 0;

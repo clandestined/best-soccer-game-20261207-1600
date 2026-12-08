@@ -45,6 +45,8 @@ export function createMatch(seed, random, length = MATCH_LENGTH) {
     /** 0..1 while a shot is being charged, and who is charging it. */
     charge: 0,
     charging: null,
+    /** Where the current shot is aimed on the goal line, for the aim target. */
+    aimY: null,
     /** The crowd's excitement, 0 calm to 1 erupting; the render reads it. */
     crowd: 0,
     /** Confetti pieces thrown on a goal: {x, y, vx, vy, colour, life}. */
@@ -107,6 +109,7 @@ export function placeKickoff(state, teamIndex) {
     : nearestTeammate(state.teams[state.humanTeam], state.ball.x, state.ball.y, null);
   state.charge = 0;
   state.charging = null;
+  state.aimY = null;
   state.kickoffTeam = teamIndex;
   // A second of grace: the other forward starts a sprint away, so without this
   // the kickoff carrier is tackled before the human can touch a key.
@@ -366,6 +369,17 @@ function tackleCheck(state, dt) {
   }
 }
 
+/** Where the current shot is aimed on the goal line: up, centre, or down. */
+function aimYFor(input) {
+  const centreY = PITCH.y + PITCH.height / 2;
+  const mv = input.moveVector();
+  return mv.y < 0
+    ? centreY - GOAL.halfWidth + 14
+    : mv.y > 0
+      ? centreY + GOAL.halfWidth - 14
+      : centreY;
+}
+
 /**
  * Drive the controlled player from the input: move, sprint, pass, charge and loose
  * a shot, switch player. Returns nothing; the match reads the input each step.
@@ -419,31 +433,29 @@ function driveControlled(state, input, dt) {
       // loose a shot from it.
       state.charge = 0;
       state.charging = null;
+      state.aimY = null;
     } else if (input.shootHeld()) {
       state.charge = Math.min(1, state.charge + dt / SHOT.chargeTime);
       state.charging = p;
+      state.aimY = aimYFor(input);
     } else if (state.charging === p && state.charge > 0.08) {
       // Aim the shot: hold up for the top corner, down for the bottom one,
       // neither for the middle. The direction is read at release, so the
       // player picks the corner while charging.
-      const mv = input.moveVector();
-      const centreY = PITCH.y + PITCH.height / 2;
-      const aimY = mv.y < 0
-        ? centreY - GOAL.halfWidth + 14
-        : mv.y > 0
-          ? centreY + GOAL.halfWidth - 14
-          : undefined;
-      shootBall(state, p, state.charge, aimY);
+      shootBall(state, p, state.charge, aimYFor(input));
       state.audioShoot();
       state.charge = 0;
       state.charging = null;
+      state.aimY = null;
     } else {
       state.charge = 0;
       state.charging = null;
+      state.aimY = null;
     }
   } else {
     state.charge = 0;
     state.charging = null;
+    state.aimY = null;
   }
 }
 

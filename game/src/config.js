@@ -19,8 +19,6 @@ export const PLAYER = {
   radius: 14,
   walkSpeed: 168,
   sprintSpeed: 252,
-  dribbleSpeed: 152,
-  accel: 1500,
   tackleRange: 22,
   tackleTime: 0.32,
 };

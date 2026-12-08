@@ -29,6 +29,21 @@ export function nearestOpponent(teams, teamIndex, x, y) {
   return best;
 }
 
+/** Nearest outfield opponent to a point: the keeper guards the goal and never presses. */
+export function nearestOutfieldOpponent(teams, teamIndex, x, y) {
+  let best = null;
+  let bestD = Infinity;
+  for (const p of teams[1 - teamIndex].players) {
+    if (p.isKeeper) continue;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
+}
+
 /** Nearest teammate to a point, excluding `except`. */
 export function nearestTeammate(team, x, y, except) {
   let best = null;
@@ -143,7 +158,7 @@ export function decideAi(teams, ball, controlled, random) {
       } else if (carrier) {
         // Defend: the nearest outfielder presses the carrier, the rest stay
         // goal-side of the nearest attacker.
-        const presser = nearestOpponent(teams, 1 - t, carrier.x, carrier.y);
+        const presser = nearestOutfieldOpponent(teams, 1 - t, carrier.x, carrier.y);
         const isPresser = presser === p;
         if (isPresser) {
           p.targetX = carrier.x;
