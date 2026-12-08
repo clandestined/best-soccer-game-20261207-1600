@@ -37,7 +37,7 @@ function scriptedInput() {
       return null;
     },
     pointerScale() {
-      return 1;
+      return { x: 1, y: 1 };
     },
     setMove(x, y) {
       move = { x, y };
@@ -57,13 +57,29 @@ function steps(state, input, seconds) {
 }
 
 /**
- * The cover is the best action frame, not a kickoff: a shot rising at the keeper,
- * who is already reacting. The human is Harbour Lights, the charge bar and the
- * stamina arc are readable, and the ball is in flight — the frame a thumbnail
- * has to sell. It is the same staging as the shot scene.
- */
+/** The cover is the shot being lined up, not the release: the forward holds the
+ * charge at the edge of the box, power meter and aim reticle visible, keeper
+ * already set. The goal frame gives the payoff; this one sells the tension. */
 function stageCover() {
-  return stageShotScene();
+  const state = createMatch(5, createRandom(5));
+  const input = scriptedInput();
+  state.phase = PHASE_PLAY;
+  const forward = state.teams[0].players[4];
+  forward.x = PITCH.x + PITCH.width - 300;
+  forward.y = PITCH.y + PITCH.height / 2 + 46;
+  forward.facing = 0;
+  state.ball.owner = forward;
+  state.ball.x = forward.x + 17;
+  state.ball.y = forward.y;
+  state.controlled = forward;
+  // Dribble in while charging: standing still to charge gets the forward tackled.
+  input.setMove(1, 0);
+  steps(state, input, 0.25);
+  input.setShoot(true);
+  // Hold the charge and stop: the frame catches the aim being picked, power
+  // meter and reticle on screen, keeper visible. Never released here.
+  steps(state, input, 0.4);
+  return { state, screen: SCREEN_PLAY };
 }
 
 /** A through-ball in flight: the defender at the back slips it long to the runner. */
@@ -78,7 +94,6 @@ function stagePass() {
   back.y = PITCH.y + PITCH.height / 2 - 90;
   back.facing = 0;
   back.stamina = 18; // Tired passer: the frame shows a gassed player slipping it long.
-  state.teams[0].players[4].stamina = 100; // Fresh runner receiving it.
   state.ball.owner = back;
   state.ball.x = back.x + 17;
   state.ball.y = back.y;
@@ -88,10 +103,14 @@ function stagePass() {
   input.press(ACTION_PASS);
   // Catch the pass mid-flight: it travels ~0.8 s to the runner.
   steps(state, input, 0.18);
-  // Control follows the loose ball to the nearest teammate, so point it back at
-  // the tired passer: the frame is about him slipping it long, not the fresh
-  // player nearest the ball.
-  state.controlled = back;
+  // Mark the actual receiver fresh, and show stamina on both ends of the pass:
+  // the target the rules picked, not the forward the staging assumed. Control
+  // stays wherever the match put it, so the frame is reproducible in play.
+  const receiver = state.ball.passTarget;
+  if (receiver) {
+    receiver.stamina = 100;
+    state.staminaMarks = [back, receiver];
+  }
   return { state, screen: SCREEN_PLAY };
 }
 

@@ -134,6 +134,33 @@ export function createRenderer(canvas, random) {
     ctx.fillRect(x0 - 3, cy + GOAL.halfWidth - 5, 6, 8);
   }
 
+  function drawShipHull() {
+    // A second harbour marker: a ship's hull in the top-left, behind the
+    // stands, so the docks read at thumbnail width even where the crane is
+    // out of frame. Same pale steel as the crane. Drawn before the crowd.
+    const body = '#cfe0ea';
+    ctx.fillStyle = body;
+    ctx.strokeStyle = body;
+    // Hull: a long low shape with a raked bow, sitting on the horizon line.
+    ctx.beginPath();
+    ctx.moveTo(96, 44);
+    ctx.lineTo(360, 44);
+    ctx.lineTo(336, 66);
+    ctx.lineTo(120, 66);
+    ctx.closePath();
+    ctx.fill();
+    // Funnel and mast.
+    ctx.fillRect(180, 22, 22, 22);
+    ctx.fillRect(280, 14, 6, 30);
+    // A row of portholes, so it reads as a ship and not a bar.
+    ctx.fillStyle = '#12291c';
+    for (let x = 132; x <= 312; x += 30) {
+      ctx.beginPath();
+      ctx.arc(x, 55, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   function drawCrane() {
     // One dock marker outside the lines: a container crane silhouette in the
     // top-right corner, so the harbour reads even when the pitch is shrunk to
@@ -184,7 +211,7 @@ export function createRenderer(canvas, random) {
     }
   }
 
-  function drawPlayer(p, team, controlled) {
+  function drawPlayer(p, team, controlled, showStamina) {
     // Shadow.
     ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
     ctx.beginPath();
@@ -225,8 +252,9 @@ export function createRenderer(canvas, random) {
     ctx.moveTo(p.x, p.y);
     ctx.lineTo(p.x + Math.cos(p.facing) * 17, p.y + Math.sin(p.facing) * 17);
     ctx.stroke();
-    // Stamina arc under the controlled player only.
-    if (controlled) {
+    // Stamina arc: under the controlled player, and under any player the
+    // current staged frame marks (passer and receiver in the pass frame).
+    if (showStamina) {
       const frac = p.stamina / 100;
       ctx.strokeStyle = frac < 0.3 ? PALETTE.staminaLow : PALETTE.stamina;
       ctx.lineWidth = 4;
@@ -423,6 +451,7 @@ export function createRenderer(canvas, random) {
       ctx.fillStyle = PALETTE.stand;
       ctx.fillRect(PITCH.x - 64, PITCH.y - 64, PITCH.width + 128, PITCH.height + 128);
       drawCrane();
+      drawShipHull();
       drawCrowd(state);
       drawPitch();
       drawGoal(0);
@@ -430,7 +459,11 @@ export function createRenderer(canvas, random) {
       // Players, far side first so the ball and near players draw over them.
       const all = [...state.teams[0].players, ...state.teams[1].players];
       all.sort((a, b) => a.y - b.y);
-      for (const p of all) drawPlayer(p, state.teams[p.team], p === state.controlled && screen === PHASE_PLAY);
+      for (const p of all) {
+        const isControlled = p === state.controlled && screen === PHASE_PLAY;
+        const isMarked = state.staminaMarks ? state.staminaMarks.includes(p) : false;
+        drawPlayer(p, state.teams[p.team], isControlled, isControlled || isMarked);
+      }
       drawBall(state.ball);
       for (const c of state.confetti) {
         ctx.globalAlpha = Math.max(0, c.life);

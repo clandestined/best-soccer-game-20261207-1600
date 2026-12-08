@@ -47,6 +47,8 @@ export function createMatch(seed, random, length = MATCH_LENGTH) {
     charging: null,
     /** Where the current shot is aimed on the goal line, for the aim target. */
     aimY: null,
+    /** Players whose stamina arc the render draws (staged frames only). */
+    staminaMarks: null,
     /** The crowd's excitement, 0 calm to 1 erupting; the render reads it. */
     crowd: 0,
     /** Confetti pieces thrown on a goal: {x, y, vx, vy, colour, life}. */
@@ -110,6 +112,7 @@ export function placeKickoff(state, teamIndex) {
   state.charge = 0;
   state.charging = null;
   state.aimY = null;
+  state.staminaMarks = null;
   state.kickoffTeam = teamIndex;
   // A second of grace: the other forward starts a sprint away, so without this
   // the kickoff carrier is tackled before the human can touch a key.
@@ -411,10 +414,12 @@ function driveControlled(state, input, dt) {
       if (actions & ACTION_CLICK_PASS) {
         const ptr = input.clickPointer();
         if (ptr) {
-          // Mouse click passes toward the click: convert CSS pixels to logical ones.
-          const scale = input.pointerScale ? input.pointerScale() : 1;
-          const lx = ptr.x * scale;
-          const ly = ptr.y * scale;
+          // Mouse click passes toward the click: convert CSS pixels to logical
+          // ones, with a separate scale per axis (a stretched viewport scales
+          // height differently from width).
+          const scale = input.pointerScale ? input.pointerScale() : { x: 1, y: 1 };
+          const lx = ptr.x * scale.x;
+          const ly = ptr.y * scale.y;
           const dx = lx - p.x;
           const dy = ly - p.y;
           const len = Math.hypot(dx, dy);

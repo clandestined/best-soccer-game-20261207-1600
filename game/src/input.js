@@ -119,10 +119,13 @@ export function createInput(canvas) {
     clickPointer() {
       return clickPoint;
     },
-    /** Logical pixels per CSS pixel, for turning a click into a pitch position. */
+    /** Logical pixels per CSS pixel, separately per axis: the canvas is
+     * stretched to the viewport, so a non-16:9 window scales x and y
+     * differently and one shared factor would misread the click's height. */
     pointerScale() {
       const rect = canvas.getBoundingClientRect();
-      return rect.width > 0 ? VIEW.width / rect.width : 1;
+      if (rect.width <= 0 || rect.height <= 0) return { x: 1, y: 1 };
+      return { x: VIEW.width / rect.width, y: VIEW.height / rect.height };
     },
     pointerDown() {
       return pointerDown;
